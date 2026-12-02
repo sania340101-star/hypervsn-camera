@@ -86,6 +86,9 @@ const settings = () => (track && track.getSettings ? track.getSettings() : {});
 let tuneVariant = '';   // which constraint form the phone accepted (shown in the debug panel)
 let goodVariant = '';   // the last form that worked on this phone
 
+// Samsung reports exposureMode 'continuous' while it does run the requested exposure time: a match counts as applied
+const hits = (have, want) => !!have && Math.abs(have - want) <= want * 0.06;
+
 // poll getSettings() until ok() or ~1.5 s
 async function settled(t, gen, ok) {
   for (let i = 0; i < 8; i++) {
@@ -125,7 +128,7 @@ async function tune() {
     for (const [name, c] of variants) {
       try { await t.applyConstraints(c); } catch (e) { console.warn('exposure refused', name, e); continue; }
       if (gen !== tuneGen) return;
-      if (await settled(t, gen, s => s.exposureMode === 'manual')) { isManual = true; tuneVariant = goodVariant = name; break; }
+      if (await settled(t, gen, s => s.exposureMode === 'manual' || hits(s.exposureTime, et))) { isManual = true; tuneVariant = goodVariant = name; break; }
       if (gen !== tuneGen) return;
     }
     // none confirmed: keep the last request in place (a frameRate-only call would reset the phone to auto exposure)
@@ -152,7 +155,7 @@ function renderStatus() {
   const s = settings();
   const fps = s.frameRate ? Math.round(s.frameRate) : null;
   let text, ok;
-  if (s.exposureMode === 'manual') manual = true;   // applied later than our polling window
+  if (s.exposureMode === 'manual' || (tuneVariant === 'unconfirmed' && hits(s.exposureTime, UNITS_PER_S / shutter))) manual = true;   // applied later than our polling window
   if (manual && s.exposureTime) {
     const want = UNITS_PER_S / shutter;
     text = [`1/${Math.round(UNITS_PER_S / s.exposureTime)} s`, s.iso != null ? `ISO ${Math.round(s.iso)}` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
@@ -161,7 +164,7 @@ function renderStatus() {
     text = `${fps ?? FPS} fps mode`;
     ok = !fps || fps <= FPS + 1;
   } else {
-    text = ['Auto', s.exposureTime ? `1/${Math.round(UNITS_PER_S / s.exposureTime)} s` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
+    text = ['Auto', s.exposureTime ? `1/${Math.round(UNITS_PER_S / s.exposureTime)} s` : '', s.iso != null ? `ISO ${Math.round(s.iso)}` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
     ok = false;
   }
   const st = $('#status');
