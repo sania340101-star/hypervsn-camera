@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f3f6">
+  <title>HYPERVSN Camera</title>
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- 1. landing -->
+  <section id="landing" class="screen on">
+    <div class="land-in">
+      <img class="logo" src="img/logo-hypervsn-brand.svg" alt="HYPERVSN">
+      <div class="hero" aria-hidden="true">
+        <div class="fan"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <h1>Film the hologram<br>without stripes</h1>
+      <p class="lead">This page sets your camera to match the spinning blades, so the picture comes out clean.</p>
+      <p id="platHint" class="hint"></p>
+      <button id="startBtn" class="btn primary big" type="button">Start camera</button>
+      <p class="fine">Nothing is uploaded. Your photos and videos stay on your phone.</p>
+    </div>
+  </section>
+
+  <!-- 2. camera -->
+  <section id="camera" class="screen" aria-label="Camera">
+    <video id="preview" playsinline muted autoplay></video>
+    <div class="guide" aria-hidden="true"><div class="ring"></div><span>Fit the hologram in the circle</span></div>
+
+    <div class="topbar">
+      <button id="backBtn" class="icon-btn" type="button" aria-label="Back">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button id="status" class="status" type="button" aria-label="Camera settings">Starting camera…</button>
+      <span class="rec-time" id="recTime" hidden>0:00</span>
+    </div>
+
+    <div id="shutterChips" class="chips" hidden>
+      <span>Shutter</span>
+      <button type="button" data-s="25">1/25</button>
+      <button type="button" data-s="50" class="on">1/50</button>
+      <button type="button" data-s="100">1/100</button>
+    </div>
+
+    <pre id="debug" class="debug" hidden></pre>
+
+    <div class="controls">
+      <button id="photoBtn" class="icon-btn lg" type="button" aria-label="Take photo">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </button>
+      <button id="recBtn" class="rec" type="button" aria-label="Record video"><span></span></button>
+      <button id="flipBtn" class="icon-btn lg" type="button" aria-label="Switch camera">
+        <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
+      </button>
+    </div>
+    <div class="flash" id="flash"></div>
+  </section>
+
+  <!-- 3. result -->
+  <section id="result" class="screen" aria-label="Your shot">
+    <div class="media" id="media"></div>
+    <div class="sheet">
+      <p class="sheet-t" id="resultTitle">Your video</p>
+      <div class="row">
+        <button id="shareBtn" class="btn primary" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></svg>Share
+        </button>
+        <a id="saveBtn" class="btn" download>
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Save
+        </a>
+      </div>
+      <button id="retakeBtn" class="btn ghost" type="button">Retake</button>
+      <p class="fine" id="saveHint"></p>
+    </div>
+  </section>
+
+  <!-- camera blocked / not available -->
+  <section id="blocked" class="screen" aria-label="Camera not available">
+    <div class="land-in">
+      <img class="logo" src="img/logo-hypervsn-brand.svg" alt="HYPERVSN">
+      <h1 id="blockedT">Camera access is off</h1>
+      <p class="lead" id="blockedP">Allow the camera for this page in your browser settings, then try again.</p>
+      <button id="retryBtn" class="btn primary big" type="button">Try again</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
