@@ -77,6 +77,17 @@ function startCamera() {
 
 const clamp = (v, r) => r ? Math.min(r.max ?? v, Math.max(r.min ?? v, v)) : v;
 const settings = () => (track && track.getSettings ? track.getSettings() : {});
+let tuneVariant = '';   // which constraint form the phone accepted (shown in the debug panel)
+
+// poll getSettings() until ok() or ~1.5 s
+async function settled(t, gen, ok) {
+  for (let i = 0; i < 8; i++) {
+    if (gen !== tuneGen) return false;
+    if (ok(t.getSettings ? t.getSettings() : {})) return true;
+    await new Promise(r => setTimeout(r, 200));
+  }
+  return false;
+}
 
 // One applyConstraints call carries everything: each call replaces the whole constraint set, so a separate
 // frameRate call would be undone by the exposure call (and the size from getUserMedia would be dropped).
@@ -87,16 +98,28 @@ async function tune() {
   const fps = caps.frameRate ? clamp(FPS, caps.frameRate) : FPS;
   const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
   let isManual = false;
+  tuneVariant = '';
   if (canManual) {
-    const exp = { exposureMode: 'manual', exposureTime: clamp(UNITS_PER_S / shutter, caps.exposureTime), frameRate: fps };
-    // with ISO first; a phone that cannot meet the whole set silently skips it, so check and retry without ISO
-    for (const adv of caps.iso ? [{ ...exp, iso: caps.iso.min }, exp] : [exp]) {
-      try { await t.applyConstraints({ ...SIZE, frameRate: { ideal: fps }, advanced: [adv] }); } catch (e) { console.warn('exposure refused', e); }
+    const et = clamp(UNITS_PER_S / shutter, caps.exposureTime);
+    const iso = caps.iso ? { iso: caps.iso.min } : {};
+    // Chrome reports the new exposure in getSettings() some frames later, so each variant is polled before the next.
+    // Variants go from the full set to the plain Image Capture form; separate advanced entries are applied one by one,
+    // so an unsupported one (ISO, fps) is skipped without dropping manual exposure.
+    const variants = [
+      ['full', { ...SIZE, frameRate: { ideal: fps }, advanced: [{ exposureMode: 'manual', exposureTime: et, ...iso, frameRate: fps }] }],
+      ['split', { advanced: [{ exposureMode: 'manual' }, { exposureTime: et }, iso, { frameRate: fps }].filter(o => Object.keys(o).length) }],
+      ['plain', { advanced: [{ exposureMode: 'manual', exposureTime: et }] }],
+    ];
+    for (const [name, c] of variants) {
+      try { await t.applyConstraints(c); } catch (e) { console.warn('exposure refused', name, e); continue; }
       if (gen !== tuneGen) return;
-      if (settings().exposureMode === 'manual') { isManual = true; break; }
+      if (await settled(t, gen, s => s.exposureMode === 'manual')) { isManual = true; tuneVariant = name; break; }
+      if (gen !== tuneGen) return;
     }
+    // none confirmed: keep the last request in place (a frameRate-only call would reset the phone to auto exposure)
+    if (!isManual) tuneVariant = 'unconfirmed';
   }
-  if (!isManual) {
+  if (!isManual && !canManual) {
     // iPhone (and Android without manual exposure): 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s
     const tries = IS_IOS ? [{ exact: fps }, { ideal: fps }] : [{ ideal: fps }];
     for (const fr of tries) {
@@ -116,6 +139,7 @@ function renderStatus() {
   const s = settings();
   const fps = s.frameRate ? Math.round(s.frameRate) : null;
   let text, ok;
+  if (s.exposureMode === 'manual') manual = true;   // applied later than our polling window
   if (manual && s.exposureTime) {
     const want = UNITS_PER_S / shutter;
     text = [`1/${Math.round(UNITS_PER_S / s.exposureTime)} s`, s.iso != null ? `ISO ${Math.round(s.iso)}` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
@@ -124,7 +148,7 @@ function renderStatus() {
     text = `${fps ?? FPS} fps mode`;
     ok = !fps || fps <= FPS + 1;
   } else {
-    text = `Auto exposure · ${fps ?? '-'} fps`;
+    text = ['Auto', s.exposureTime ? `1/${Math.round(UNITS_PER_S / s.exposureTime)} s` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
     ok = false;
   }
   const st = $('#status');
@@ -132,7 +156,8 @@ function renderStatus() {
   const dot = document.createElement('span'); dot.className = 'dot' + (ok ? '' : ' warn'); dot.setAttribute('aria-hidden', 'true');
   const sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = ok ? 'Settings applied: ' : 'Not fully applied: ';
   st.append(dot, sr, text);
-  $('#shutterChips').hidden = !manual;
+  // the chips also show when manual is offered but not confirmed: tapping one retries
+  $('#shutterChips').hidden = !(manual || tuneVariant === 'unconfirmed');
   $('#debug').textContent = debugText(s);
 }
 
@@ -140,7 +165,7 @@ function debugText(s) {
   const caps = track && track.getCapabilities ? track.getCapabilities() : {};
   const pick = o => Object.fromEntries(['exposureMode', 'exposureTime', 'iso', 'frameRate', 'width', 'height', 'focusMode', 'whiteBalanceMode', 'exposureCompensation']
     .filter(k => o[k] !== undefined).map(k => [k, o[k]]));
-  return `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\nmanual ${manual}  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n${navigator.userAgent}`;
+  return `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\nmanual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n${navigator.userAgent}`;
 }
 
 async function checkCameras() {
