@@ -14,10 +14,11 @@ const IN_APP = /FBAN|FBAV|Instagram|Line\/|Telegram|WhatsApp|LinkedInApp|Snapcha
 const MAX_REC_S = 20;
 const FPS = 25;
 const UNITS_PER_S = 10000;   // exposureTime is in 100 microsecond units: 1/50 s = 200
+const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 
 const video = $('#preview');
-let stream = null, track = null, facing = 'environment', shutter = 50, manual = false, starting = null;
-let recorder = null, chunks = [], recT0 = 0, recTimer = null, wakeLock = null;
+let stream = null, track = null, facing = 'environment', shutter = 50, manual = false, starting = null, tuneGen = 0;
+let recorder = null, chunks = [], recT0 = 0, recTimer = null, wakeLock = null, stopAfterRec = false;
 let shot = null;   // { blob, url, name, kind }
 
 // ---------- screens ----------
@@ -41,6 +42,7 @@ $('#platHint').textContent = IN_APP
 
 // ---------- camera ----------
 function stopCamera() {
+  tuneGen++;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; track = null; video.srcObject = null;
   releaseWake();
@@ -48,54 +50,70 @@ function stopCamera() {
 
 function startCamera() {
   if (starting) return starting;
+  $('#flipBtn').disabled = true;
   starting = (async () => {
     stopCamera();
     if (!window.isSecureContext) return blocked('insecure');
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return blocked('nosupport');
-    const base = { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, frameRate: { ideal: FPS } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, ...SIZE, frameRate: { ideal: FPS } } });
     } catch (e) {
       if (e.name !== 'OverconstrainedError') return blocked(e.name);
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } }); }
       catch (e2) { return blocked(e2.name); }
     }
     track = stream.getVideoTracks()[0];
+    track.addEventListener('ended', () => { if (current === 'camera' && !recorder) toast('The camera stopped. Tap Back and start again.'); });
     video.srcObject = stream;
     video.classList.toggle('mirror', facing === 'user');
-    try { await video.play(); } catch (e) { /* autoplay muted inline: plays on its own */ }
-    show('camera');
+    show('camera');   // before play(): Safari may not settle play() on a hidden element
+    video.play().catch(() => { /* muted inline video: plays on its own */ });
     holdWake();
     checkCameras();
     await tune();
-  })().finally(() => { starting = null; });
+  })().finally(() => { starting = null; $('#flipBtn').disabled = false; });
   return starting;
 }
 
 const clamp = (v, r) => r ? Math.min(r.max ?? v, Math.max(r.min ?? v, v)) : v;
+const settings = () => (track && track.getSettings ? track.getSettings() : {});
 
+// One applyConstraints call carries everything: each call replaces the whole constraint set, so a separate
+// frameRate call would be undone by the exposure call (and the size from getUserMedia would be dropped).
 async function tune() {
-  manual = false;
-  if (!track) return;
-  const caps = track.getCapabilities ? track.getCapabilities() : {};
-  // 25 fps first: on iPhone this is the only lever, it keeps the exposure at 1/25-1/50 s
-  try { await track.applyConstraints({ frameRate: caps.frameRate ? { ideal: clamp(FPS, caps.frameRate) } : { ideal: FPS } }); }
-  catch (e) { /* not adjustable: keep the camera's own rate */ }
-  if (!IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime) {
-    const c = { exposureMode: 'manual', exposureTime: clamp(UNITS_PER_S / shutter, caps.exposureTime) };
-    if (caps.iso) c.iso = caps.iso.min;
-    try { await track.applyConstraints({ advanced: [c] }); manual = true; }
-    catch (e) { console.warn('manual exposure refused', e); }
+  const gen = ++tuneGen, t = track;
+  if (!t) return;
+  const caps = t.getCapabilities ? t.getCapabilities() : {};
+  const fps = caps.frameRate ? clamp(FPS, caps.frameRate) : FPS;
+  const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
+  let isManual = false;
+  if (canManual) {
+    const exp = { exposureMode: 'manual', exposureTime: clamp(UNITS_PER_S / shutter, caps.exposureTime), frameRate: fps };
+    // with ISO first; a phone that cannot meet the whole set silently skips it, so check and retry without ISO
+    for (const adv of caps.iso ? [{ ...exp, iso: caps.iso.min }, exp] : [exp]) {
+      try { await t.applyConstraints({ ...SIZE, frameRate: { ideal: fps }, advanced: [adv] }); } catch (e) { console.warn('exposure refused', e); }
+      if (gen !== tuneGen) return;
+      if (settings().exposureMode === 'manual') { isManual = true; break; }
+    }
   }
+  if (!isManual) {
+    // iPhone (and Android without manual exposure): 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s
+    const tries = IS_IOS ? [{ exact: fps }, { ideal: fps }] : [{ ideal: fps }];
+    for (const fr of tries) {
+      try { await t.applyConstraints({ ...SIZE, frameRate: fr }); break; } catch (e) { /* next try */ }
+    }
+  }
+  if (gen !== tuneGen) return;
+  manual = isManual;
   renderStatus();
   // some phones apply the exposure a few frames later: read the real values back again
-  setTimeout(renderStatus, 700);
-  setTimeout(renderStatus, 2000);
+  setTimeout(() => { if (gen === tuneGen) renderStatus(); }, 700);
+  setTimeout(() => { if (gen === tuneGen) renderStatus(); }, 2000);
 }
 
 function renderStatus() {
   if (!track) return;
-  const s = track.getSettings ? track.getSettings() : {};
+  const s = settings();
   const fps = s.frameRate ? Math.round(s.frameRate) : null;
   let text, ok;
   if (manual && s.exposureTime) {
@@ -111,8 +129,9 @@ function renderStatus() {
   }
   const st = $('#status');
   st.textContent = '';
-  const dot = document.createElement('span'); dot.className = 'dot' + (ok ? '' : ' warn');
-  st.append(dot, text);
+  const dot = document.createElement('span'); dot.className = 'dot' + (ok ? '' : ' warn'); dot.setAttribute('aria-hidden', 'true');
+  const sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = ok ? 'Settings applied: ' : 'Not fully applied: ';
+  st.append(dot, sr, text);
   $('#shutterChips').hidden = !manual;
   $('#debug').textContent = debugText(s);
 }
@@ -154,7 +173,11 @@ function blocked(reason) {
 
 // keep the screen awake while filming
 async function holdWake() {
-  try { if ('wakeLock' in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
+  try {
+    if (!('wakeLock' in navigator) || wakeLock) return;
+    const lock = await navigator.wakeLock.request('screen');
+    if (stream) wakeLock = lock; else lock.release().catch(() => {});   // the camera stopped while we waited
+  } catch (e) { wakeLock = null; }
 }
 function releaseWake() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
 
@@ -172,35 +195,45 @@ function startRec() {
   const mime = pickMime();
   const opts = { videoBitsPerSecond: 8000000 };
   if (mime) opts.mimeType = mime;
-  try { recorder = new MediaRecorder(stream, opts); }
-  catch (e) { try { recorder = new MediaRecorder(stream); } catch (e2) { toast('Video could not start.'); return; } }
-  chunks = [];
-  const rec = recorder;
+  let rec;
+  try { rec = new MediaRecorder(stream, opts); }
+  catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { toast('Video could not start.'); return; } }
+  recorder = rec; chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  // also runs when the recording ends by itself (camera taken by a call, track ended)
   rec.onstop = () => {
+    recUiOff();
+    if (recorder === rec) recorder = null;
     const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
     if (chunks.length) finish(new Blob(chunks, { type }), 'video');
+    else toast('Recording failed, please try again.');
     chunks = [];
+    if (stopAfterRec) { stopAfterRec = false; stopCamera(); }
   };
-  rec.start(1000);
+  rec.onerror = e => { console.warn('recorder error', e); try { if (rec.state !== 'inactive') rec.stop(); } catch (err) { /* already stopped */ } };
+  // Safari writes fragmented mp4 with a timeslice; one chunk at the end is safer (20 s at 8 Mbps is ~20 MB)
+  if (IS_IOS) rec.start(); else rec.start(1000);
   recT0 = Date.now();
   $('#camera').classList.add('recording');
   $('#recBtn').setAttribute('aria-label', 'Stop recording');
   const rt = $('#recTime'); rt.hidden = false; rt.textContent = '0:00';
   recTimer = setInterval(() => {
     const s = Math.floor((Date.now() - recT0) / 1000);
-    rt.textContent = `0:${String(s).padStart(2, '0')}`;
+    rt.textContent = `0:${String(Math.min(s, MAX_REC_S)).padStart(2, '0')}`;
     if (s >= MAX_REC_S) stopRec();
   }, 250);
 }
 
-function stopRec() {
+function recUiOff() {
   clearInterval(recTimer); recTimer = null;
   $('#camera').classList.remove('recording');
   $('#recBtn').setAttribute('aria-label', 'Record video');
   $('#recTime').hidden = true;
-  if (recorder && recorder.state !== 'inactive') recorder.stop();
-  recorder = null;
+}
+
+function stopRec() {
+  recUiOff();
+  if (recorder && recorder.state !== 'inactive') recorder.stop();   // onstop builds the clip
 }
 
 function takePhoto() {
@@ -221,11 +254,11 @@ function fileName(kind, type) {
 }
 
 // ---------- result ----------
+// the camera keeps running behind the result screen: Retake then needs no new getUserMedia (iOS may re-prompt)
 function finish(blob, kind) {
-  stopCamera();
   dropShot();
   shot = { blob, kind, url: URL.createObjectURL(blob), name: fileName(kind, blob.type) };
-  const m = $('#media'); m.textContent = '';
+  const m = $('#media');
   let el;
   if (kind === 'video') {
     el = document.createElement('video');
@@ -237,12 +270,14 @@ function finish(blob, kind) {
   m.append(el);
   $('#resultTitle').textContent = kind === 'video' ? 'Your video' : 'Your photo';
   const save = $('#saveBtn'); save.href = shot.url; save.download = shot.name;
-  const canShare = !!(navigator.canShare && navigator.canShare({ files: [toFile()] }));
+  let canShare = false;
+  try { canShare = !!(navigator.canShare && navigator.canShare({ files: [toFile()] })); } catch (e) { canShare = false; }
   $('#shareBtn').hidden = !canShare;
   save.classList.toggle('primary', !canShare);
-  $('#saveHint').textContent = IS_IOS
-    ? (kind === 'video' ? 'Tap Share, then "Save Video" to keep it in Photos.' : 'Tap Share, then "Save Image" to keep it in Photos.')
-    : '';
+  $('#saveHint').textContent = !IS_IOS ? ''
+    : canShare ? (kind === 'video' ? 'Tap Share, then "Save Video" to keep it in Photos.' : 'Tap Share, then "Save Image" to keep it in Photos.')
+    : 'To keep it, open this page in Safari, or press and hold the picture to save it.';
+  video.pause();
   show('result');
 }
 
@@ -252,6 +287,7 @@ function dropShot() {
   if (shot) URL.revokeObjectURL(shot.url);
   shot = null;
   $('#media').textContent = '';
+  $('#saveBtn').removeAttribute('href');
 }
 
 async function share() {
@@ -260,26 +296,48 @@ async function share() {
   catch (e) { if (e.name !== 'AbortError') toast('Sharing failed. Use Save instead.'); }
 }
 
+async function retake() {
+  if (stream && track && track.readyState === 'live') {
+    show('camera');
+    video.play().catch(() => {});
+    holdWake();
+  } else {
+    await startCamera();
+  }
+  dropShot();
+}
+
 // ---------- wiring ----------
 $('#startBtn').addEventListener('click', startCamera);
 $('#retryBtn').addEventListener('click', startCamera);
 $('#backBtn').addEventListener('click', () => { stopCamera(); show('landing'); });
 $('#recBtn').addEventListener('click', () => (recorder ? stopRec() : startRec()));
 $('#photoBtn').addEventListener('click', takePhoto);
-$('#flipBtn').addEventListener('click', () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); });
-$('#status').addEventListener('click', () => { const d = $('#debug'); d.hidden = !d.hidden; if (!d.hidden) renderStatus(); });
+$('#flipBtn').addEventListener('click', () => {
+  if (starting || recorder) return;
+  facing = facing === 'environment' ? 'user' : 'environment';
+  startCamera();
+});
+$('#status').addEventListener('click', () => {
+  const d = $('#debug'); d.hidden = !d.hidden;
+  $('#status').setAttribute('aria-expanded', String(!d.hidden));
+  if (!d.hidden) renderStatus();
+});
 $('#shutterChips').addEventListener('click', e => {
   const b = e.target.closest('button[data-s]'); if (!b) return;
   shutter = +b.dataset.s;
-  document.querySelectorAll('#shutterChips button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#shutterChips button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
   tune();
 });
 $('#shareBtn').addEventListener('click', share);
-$('#retakeBtn').addEventListener('click', () => { dropShot(); startCamera(); });
+$('#retakeBtn').addEventListener('click', retake);
 if (DEBUG) $('#debug').hidden = false;
 
-// leaving the page: finish the clip and free the camera; coming back to the camera screen restarts it
+// leaving the page: finish the clip (the camera stops once the recorder has flushed) and free the camera;
+// coming back to the camera screen restarts it
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (recorder) stopRec(); if (current === 'camera') stopCamera(); }
-  else if (current === 'camera' && !stream) startCamera();
+  if (document.hidden) {
+    if (recorder) { stopAfterRec = true; stopRec(); }
+    else if (stream) stopCamera();
+  } else if (current === 'camera' && !stream && !starting) startCamera();
 });

@@ -33,15 +33,15 @@
       <button id="backBtn" class="icon-btn" type="button" aria-label="Back">
         <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
-      <button id="status" class="status" type="button" aria-label="Camera settings">Starting camera…</button>
+      <button id="status" class="status" type="button" aria-expanded="false" aria-controls="debug">Starting camera…</button>
       <span class="rec-time" id="recTime" hidden>0:00</span>
     </div>
 
-    <div id="shutterChips" class="chips" hidden>
+    <div id="shutterChips" class="chips" role="group" aria-label="Shutter speed" hidden>
       <span>Shutter</span>
-      <button type="button" data-s="25">1/25</button>
-      <button type="button" data-s="50" class="on">1/50</button>
-      <button type="button" data-s="100">1/100</button>
+      <button type="button" data-s="25" aria-pressed="false">1/25</button>
+      <button type="button" data-s="50" class="on" aria-pressed="true">1/50</button>
+      <button type="button" data-s="100" aria-pressed="false">1/100</button>
     </div>
 
     <pre id="debug" class="debug" hidden></pre>

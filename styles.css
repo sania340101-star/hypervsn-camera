@@ -5,7 +5,7 @@
   --line: #e3e3ea;
   --text: #15151c;
   --text-2: #55556a;
-  --text-3: #74748a;
+  --text-3: #62627a;   /* 5.3:1 on --bg */
   --ac: #4f46e5;
   --ac-ink: #ffffff;
   --ac-soft: #eef0ff;
@@ -22,6 +22,7 @@
   --safe-r: env(safe-area-inset-right, 0px);
 }
 [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
 body {
