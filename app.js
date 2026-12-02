@@ -20,6 +20,9 @@ const video = $('#preview');
 let stream = null, track = null, facing = 'environment', shutter = 50, manual = false, starting = null, tuneGen = 0;
 let recorder = null, chunks = [], recT0 = 0, recTimer = null, wakeLock = null, stopAfterRec = false;
 let shot = null;   // { blob, url, name, kind }
+const ISO_MAX = 300;                 // Alex: ISO from the phone's minimum up to 300
+let isoSel = null, zoomSel = null;   // null = default (lowest ISO, current zoom)
+let lensId = null, backCams = [];    // a chosen back camera (wide / main / tele) when the browser lists several
 
 // ---------- screens ----------
 let current = 'landing';
@@ -45,6 +48,7 @@ function stopCamera() {
   tuneGen++;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; track = null; video.srcObject = null;
+  $('#camera').classList.remove('live');   // animation hook: shimmer until the next frame plays
   releaseWake();
 }
 
@@ -56,7 +60,8 @@ function startCamera() {
     if (!window.isSecureContext) return blocked('insecure');
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return blocked('nosupport');
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, ...SIZE, frameRate: { ideal: FPS } } });
+      const where = lensId ? { deviceId: { exact: lensId } } : { facingMode: { ideal: facing } };
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...where, ...SIZE, frameRate: { ideal: FPS } } });
     } catch (e) {
       if (e.name !== 'OverconstrainedError') return blocked(e.name);
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } }); }
@@ -70,6 +75,7 @@ function startCamera() {
     video.play().catch(() => { /* muted inline video: plays on its own */ });
     holdWake();
     checkCameras();
+    findLenses();
     await tune();
   })().finally(() => { starting = null; $('#flipBtn').disabled = false; });
   return starting;
@@ -77,6 +83,18 @@ function startCamera() {
 
 const clamp = (v, r) => r ? Math.min(r.max ?? v, Math.max(r.min ?? v, v)) : v;
 const settings = () => (track && track.getSettings ? track.getSettings() : {});
+let tuneVariant = '';   // which constraint form the phone accepted (shown in the debug panel)
+let goodVariant = '';   // the last form that worked on this phone
+
+// poll getSettings() until ok() or ~1.5 s
+async function settled(t, gen, ok) {
+  for (let i = 0; i < 8; i++) {
+    if (gen !== tuneGen) return false;
+    if (ok(t.getSettings ? t.getSettings() : {})) return true;
+    await new Promise(r => setTimeout(r, 200));
+  }
+  return false;
+}
 
 // One applyConstraints call carries everything: each call replaces the whole constraint set, so a separate
 // frameRate call would be undone by the exposure call (and the size from getUserMedia would be dropped).
@@ -87,24 +105,42 @@ async function tune() {
   const fps = caps.frameRate ? clamp(FPS, caps.frameRate) : FPS;
   const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
   let isManual = false;
+  tuneVariant = '';
+  // zoom rides along in every constraint set (a call without it would reset the zoom, and vice versa)
+  const zoom = caps.zoom && zoomSel != null ? { zoom: clamp(zoomSel, caps.zoom) } : {};
   if (canManual) {
-    const exp = { exposureMode: 'manual', exposureTime: clamp(UNITS_PER_S / shutter, caps.exposureTime), frameRate: fps };
-    // with ISO first; a phone that cannot meet the whole set silently skips it, so check and retry without ISO
-    for (const adv of caps.iso ? [{ ...exp, iso: caps.iso.min }, exp] : [exp]) {
-      try { await t.applyConstraints({ ...SIZE, frameRate: { ideal: fps }, advanced: [adv] }); } catch (e) { console.warn('exposure refused', e); }
+    const et = clamp(UNITS_PER_S / shutter, caps.exposureTime);
+    const iso = caps.iso ? { iso: clamp(isoSel ?? caps.iso.min, { min: caps.iso.min, max: Math.max(caps.iso.min, Math.min(ISO_MAX, caps.iso.max)) }) } : {};
+    // Chrome reports the new exposure in getSettings() some frames later, so each variant is polled before the next.
+    // Variants go from the full set to the plain Image Capture form; separate advanced entries are applied one by one,
+    // so an unsupported one (ISO, fps) is skipped without dropping manual exposure.
+    const variants = [
+      ['full', { ...SIZE, frameRate: { ideal: fps }, advanced: [{ exposureMode: 'manual', exposureTime: et, ...iso, frameRate: fps, ...zoom }] }],
+      ['split', { advanced: [{ exposureMode: 'manual' }, { exposureTime: et }, iso, { frameRate: fps }, zoom].filter(o => Object.keys(o).length) }],
+      ['plain', { advanced: [{ exposureMode: 'manual', exposureTime: et }, zoom].filter(o => Object.keys(o).length) }],
+    ];
+    // the form that worked last time goes first (slider moves then apply at once)
+    const last = variants.findIndex(v => v[0] === goodVariant);
+    if (last > 0) variants.unshift(variants.splice(last, 1)[0]);
+    for (const [name, c] of variants) {
+      try { await t.applyConstraints(c); } catch (e) { console.warn('exposure refused', name, e); continue; }
       if (gen !== tuneGen) return;
-      if (settings().exposureMode === 'manual') { isManual = true; break; }
+      if (await settled(t, gen, s => s.exposureMode === 'manual')) { isManual = true; tuneVariant = goodVariant = name; break; }
+      if (gen !== tuneGen) return;
     }
+    // none confirmed: keep the last request in place (a frameRate-only call would reset the phone to auto exposure)
+    if (!isManual) tuneVariant = 'unconfirmed';
   }
-  if (!isManual) {
+  if (!isManual && !canManual) {
     // iPhone (and Android without manual exposure): 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s
     const tries = IS_IOS ? [{ exact: fps }, { ideal: fps }] : [{ ideal: fps }];
     for (const fr of tries) {
-      try { await t.applyConstraints({ ...SIZE, frameRate: fr }); break; } catch (e) { /* next try */ }
+      try { await t.applyConstraints({ ...SIZE, frameRate: fr, ...(zoom.zoom != null ? { advanced: [zoom] } : {}) }); break; } catch (e) { /* next try */ }
     }
   }
   if (gen !== tuneGen) return;
   manual = isManual;
+  setupControls(caps, canManual);
   renderStatus();
   // some phones apply the exposure a few frames later: read the real values back again
   setTimeout(() => { if (gen === tuneGen) renderStatus(); }, 700);
@@ -116,6 +152,7 @@ function renderStatus() {
   const s = settings();
   const fps = s.frameRate ? Math.round(s.frameRate) : null;
   let text, ok;
+  if (s.exposureMode === 'manual') manual = true;   // applied later than our polling window
   if (manual && s.exposureTime) {
     const want = UNITS_PER_S / shutter;
     text = [`1/${Math.round(UNITS_PER_S / s.exposureTime)} s`, s.iso != null ? `ISO ${Math.round(s.iso)}` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
@@ -124,7 +161,7 @@ function renderStatus() {
     text = `${fps ?? FPS} fps mode`;
     ok = !fps || fps <= FPS + 1;
   } else {
-    text = `Auto exposure · ${fps ?? '-'} fps`;
+    text = ['Auto', s.exposureTime ? `1/${Math.round(UNITS_PER_S / s.exposureTime)} s` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
     ok = false;
   }
   const st = $('#status');
@@ -132,15 +169,15 @@ function renderStatus() {
   const dot = document.createElement('span'); dot.className = 'dot' + (ok ? '' : ' warn'); dot.setAttribute('aria-hidden', 'true');
   const sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = ok ? 'Settings applied: ' : 'Not fully applied: ';
   st.append(dot, sr, text);
-  $('#shutterChips').hidden = !manual;
+  if (s.zoom != null && caps0().zoom) setOut('#zoomVal', `${(+s.zoom).toFixed(1).replace(/\.0$/, '')}x`);
   $('#debug').textContent = debugText(s);
 }
 
 function debugText(s) {
   const caps = track && track.getCapabilities ? track.getCapabilities() : {};
-  const pick = o => Object.fromEntries(['exposureMode', 'exposureTime', 'iso', 'frameRate', 'width', 'height', 'focusMode', 'whiteBalanceMode', 'exposureCompensation']
+  const pick = o => Object.fromEntries(['exposureMode', 'exposureTime', 'iso', 'frameRate', 'zoom', 'width', 'height', 'focusMode', 'whiteBalanceMode', 'exposureCompensation']
     .filter(k => o[k] !== undefined).map(k => [k, o[k]]));
-  return `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\nmanual ${manual}  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n${navigator.userAgent}`;
+  return `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\nmanual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n${navigator.userAgent}`;
 }
 
 async function checkCameras() {
@@ -307,27 +344,173 @@ async function retake() {
   dropShot();
 }
 
+// ---------- animation hooks (visual only) ----------
+// button spinner while getUserMedia resolves (the permission prompt can take a while)
+function startWithSpinner(e) {
+  const b = e.currentTarget;
+  b.classList.add('busy');
+  Promise.resolve(startCamera()).finally(() => b.classList.remove('busy'));
+}
+// the viewfinder fades in and the guide locks on once real frames arrive
+video.addEventListener('playing', () => { if (stream) $('#camera').classList.add('live'); });
+// tap feedback on Save (a download link gives no signal of its own)
+let saveFxT = null;
+$('#saveBtn').addEventListener('click', e => {
+  const s = e.currentTarget;
+  if (!s.getAttribute('href')) return;
+  s.classList.remove('done'); void s.offsetWidth; s.classList.add('done');
+  s.querySelector('.save-l').textContent = IS_IOS ? 'Save' : 'Saved';
+  clearTimeout(saveFxT);
+  saveFxT = setTimeout(() => { s.classList.remove('done'); s.querySelector('.save-l').textContent = 'Save'; }, 1800);
+});
+
+// manual controls (visual only; the camera logic owns values, ranges and each #...Ctl [hidden]).
+// Call paintRanges() after setting a range's value/min/max from code (input events repaint on their own).
+function paintRanges() {
+  document.querySelectorAll('#zoomRange, #shutterRange, #isoRange').forEach(r => {
+    const span = (+r.max - +r.min) || 1;
+    r.style.setProperty('--f', String(Math.min(1, Math.max(0, (+r.value - +r.min) / span))));
+    const h = r.closest('.hslider');
+    if (h && h.classList.contains('detents')) h.dataset.idx = r.value;
+    if (r.dataset.default != null) r.closest('.ctl').classList.toggle('is-default', r.value === r.dataset.default);
+  });
+}
+function selectTab(tab) {
+  const ctl = document.getElementById(tab.dataset.for);
+  if (!ctl) return;
+  document.querySelectorAll('#manual .tab[data-for]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+  document.querySelectorAll('#manual .ctl').forEach(c => c.classList.toggle('sel', c === ctl));
+  if (tab.dataset.hint && $('#ctlHint').textContent !== tab.dataset.hint) $('#ctlHint').textContent = tab.dataset.hint;
+}
+// panel shows when at least one control is available; tabs follow their control; values mirror into the tabs
+function syncManual() {   // writes only on change: it runs from a MutationObserver on the same subtree
+  let any = false;
+  document.querySelectorAll('#manual .tab[data-for]').forEach(t => {
+    const off = document.getElementById(t.dataset.for).hidden;
+    if (t.hidden !== off) t.hidden = off;
+    any = any || !off;
+  });
+  if ($('#manual').hidden === any) $('#manual').hidden = !any;
+  $('#camera').classList.toggle('has-manual', any);
+  const sel = $('#manual .ctl.sel');
+  if (any && (!sel || sel.hidden)) selectTab($('#manual .tab[data-for]:not([hidden])'));
+  document.querySelectorAll('#manual .tab-v[data-of]').forEach(v => {
+    const txt = document.getElementById(v.dataset.of).textContent;
+    if (v.textContent !== txt) v.textContent = txt;
+  });
+  paintRanges();
+}
+new MutationObserver(syncManual).observe($('#manual'), { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true });
+$('#manual .tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-for]'); if (t) selectTab(t); });
+document.addEventListener('input', e => {
+  const r = e.target;
+  if (!r.matches || !r.matches('#zoomRange, #shutterRange, #isoRange')) return;
+  paintRanges();
+  const out = r.id === 'zoomRange' ? $('#zoomVal') : r.closest('.ctl').querySelector('.ctl-cur');
+  out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump');
+  if (r.id === 'shutterRange' && navigator.vibrate) navigator.vibrate(6);   // detent tick on Android
+});
+syncManual();
+
+// ---------- manual controls: camera logic ----------
+// shutter 1/40..1/60 (5 stops, 1/50 default), ISO phone min..300, zoom if the camera offers it, lens if several
+const caps0 = () => (track && track.getCapabilities ? track.getCapabilities() : {});
+function setOut(sel, text) { const o = $(sel); if (o && o.textContent !== text) o.textContent = text; }
+const shutterStops = () => $('#shutterRange').dataset.values.split(',').map(Number);
+
+function setupControls(caps, canManual) {
+  const showExp = canManual && (manual || tuneVariant === 'unconfirmed');   // unconfirmed: moving a slider retries
+  $('#shutterCtl').hidden = !showExp;
+  const isoOk = showExp && !!caps.iso;
+  $('#isoCtl').hidden = !isoOk;
+  if (isoOk) {
+    const r = $('#isoRange'), lo = Math.round(caps.iso.min), hi = Math.max(lo, Math.round(Math.min(ISO_MAX, caps.iso.max)));
+    r.min = lo; r.max = hi; r.step = Math.max(1, Math.round(caps.iso.step || 1));
+    r.value = String(Math.round(clamp(isoSel ?? lo, { min: lo, max: hi })));
+    setOut('#isoVal', r.value);
+  }
+  const zoomOk = !!(caps.zoom && caps.zoom.max > caps.zoom.min);
+  $('#zoomCtl').hidden = !zoomOk;
+  if (zoomOk) {
+    const r = $('#zoomRange'), s = settings();
+    r.min = caps.zoom.min; r.max = Math.min(caps.zoom.max, caps.zoom.min * 10); r.step = caps.zoom.step || 0.1;
+    r.value = String(zoomSel ?? s.zoom ?? caps.zoom.min);
+    setOut('#zoomVal', `${(+r.value).toFixed(1).replace(/\.0$/, '')}x`);
+  }
+  paintRanges();
+}
+
+// re-apply after a slider settles; tune() carries shutter + ISO + zoom in one constraint set
+let retuneT = null;
+function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { if (track) tune(); }, ms); }
+
+$('#shutterRange').addEventListener('input', e => {
+  shutter = shutterStops()[+e.target.value] || 50;
+  setOut('#shutterVal', `1/${shutter}`);
+  retune();
+});
+$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); retune(); });
+$('#zoomRange').addEventListener('input', e => { setZoom(+e.target.value, false); });
+
+function setZoom(z, moveSlider = true) {
+  const r = $('#zoomRange');
+  z = Math.min(+r.max, Math.max(+r.min, z));
+  zoomSel = z;
+  if (moveSlider) { r.value = String(z); paintRanges(); }
+  setOut('#zoomVal', `${z.toFixed(1).replace(/\.0$/, '')}x`);
+  retune(80);
+}
+
+// pinch on the viewfinder = camera zoom (the page itself does not scale)
+let pinch = null;
+const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$('#camera').addEventListener('touchstart', e => {
+  if (e.touches.length === 2 && !$('#zoomCtl').hidden) pinch = { d: dist(e.touches), z: zoomSel ?? +$('#zoomRange').value };
+}, { passive: true });
+$('#camera').addEventListener('touchmove', e => {
+  if (pinch && e.touches.length === 2) setZoom(pinch.z * dist(e.touches) / pinch.d);
+}, { passive: true });
+$('#camera').addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; }, { passive: true });
+
+// lens: Android Chrome lists each back camera (wide / main / tele) as its own device
+async function findLenses() {
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    backCams = cams.filter(d => /back|rear|environment/i.test(d.label));
+  } catch (e) { backCams = []; }
+  const show = facing === 'environment' && backCams.length > 1;
+  $('#lensTab').hidden = !show;
+  if (show) {
+    const cur = settings().deviceId;
+    const i = Math.max(0, backCams.findIndex(d => d.deviceId === cur));
+    setOut('#lensVal', `${i + 1} / ${backCams.length}`);
+  }
+}
+$('#lensTab').addEventListener('click', () => {
+  if (starting || recorder || backCams.length < 2) return;
+  const cur = settings().deviceId;
+  const i = backCams.findIndex(d => d.deviceId === cur);
+  lensId = backCams[(i + 1) % backCams.length].deviceId;
+  zoomSel = null;   // zoom ranges differ per lens
+  startCamera();
+});
+
 // ---------- wiring ----------
-$('#startBtn').addEventListener('click', startCamera);
-$('#retryBtn').addEventListener('click', startCamera);
+$('#startBtn').addEventListener('click', startWithSpinner);
+$('#retryBtn').addEventListener('click', startWithSpinner);
 $('#backBtn').addEventListener('click', () => { stopCamera(); show('landing'); });
 $('#recBtn').addEventListener('click', () => (recorder ? stopRec() : startRec()));
 $('#photoBtn').addEventListener('click', takePhoto);
 $('#flipBtn').addEventListener('click', () => {
   if (starting || recorder) return;
   facing = facing === 'environment' ? 'user' : 'environment';
+  lensId = null; zoomSel = null;
   startCamera();
 });
 $('#status').addEventListener('click', () => {
   const d = $('#debug'); d.hidden = !d.hidden;
   $('#status').setAttribute('aria-expanded', String(!d.hidden));
   if (!d.hidden) renderStatus();
-});
-$('#shutterChips').addEventListener('click', e => {
-  const b = e.target.closest('button[data-s]'); if (!b) return;
-  shutter = +b.dataset.s;
-  document.querySelectorAll('#shutterChips button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-  tune();
 });
 $('#shareBtn').addEventListener('click', share);
 $('#retakeBtn').addEventListener('click', retake);

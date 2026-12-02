@@ -11,15 +11,36 @@
 <body>
   <!-- 1. landing -->
   <section id="landing" class="screen on">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="land-in">
       <img class="logo" src="img/logo-hypervsn-brand.svg" alt="HYPERVSN">
       <div class="hero" aria-hidden="true">
-        <div class="fan"><i></i><i></i><i></i><i></i></div>
+        <div class="halo"></div>
+        <svg class="orbit" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48"/><circle class="orbit-dot" cx="50" cy="2" r="1.6"/></svg>
+        <div class="disc">
+          <div class="trails"></div>
+          <div class="blades"><i></i><i></i><i></i><i></i></div>
+          <div class="sparks"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+          <svg class="holo" viewBox="0 0 64 64">
+            <defs>
+              <linearGradient id="holoG" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#a5f3fc"/><stop offset=".5" stop-color="#c4b5fd"/><stop offset="1" stop-color="#93c5fd"/>
+              </linearGradient>
+            </defs>
+            <path class="cube-face" d="M32 8 52 19.5 32 31 12 19.5Z"/>
+            <path class="cube-line" d="M32 8 52 19.5V42.5L32 54 12 42.5V19.5ZM12 19.5 32 31 52 19.5M32 31V54"/>
+          </svg>
+          <span class="hub"></span>
+        </div>
       </div>
-      <h1>Film the hologram<br>without stripes</h1>
-      <p class="lead">This page sets your camera to match the spinning blades, so the picture comes out clean.</p>
+      <h1>Film the hologram<br><span class="grad">without stripes</span></h1>
+      <p class="lead">This page tunes your camera to the spinning blades, so your video comes out clean.</p>
       <p id="platHint" class="hint"></p>
-      <button id="startBtn" class="btn primary big" type="button">Start camera</button>
+      <button id="startBtn" class="btn primary big" type="button">
+        <span class="lbl">Start camera</span>
+        <svg class="ico-go" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <span class="spin" aria-hidden="true"></span>
+      </button>
       <p class="fine">Nothing is uploaded. Your photos and videos stay on your phone.</p>
     </div>
   </section>
@@ -27,7 +48,14 @@
   <!-- 2. camera -->
   <section id="camera" class="screen" aria-label="Camera">
     <video id="preview" playsinline muted autoplay></video>
-    <div class="guide" aria-hidden="true"><div class="ring"></div><span>Fit the hologram in the circle</span></div>
+    <div class="shimmer" aria-hidden="true"><span>Tuning camera</span></div>
+    <div class="guide" aria-hidden="true">
+      <div class="ring">
+        <svg viewBox="0 0 100 100"><circle class="dash" cx="50" cy="50" r="49.5"/></svg>
+        <i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br br-"></i>
+      </div>
+      <span>Fit the hologram in the circle</span>
+    </div>
 
     <div class="topbar">
       <button id="backBtn" class="icon-btn" type="button" aria-label="Back">
@@ -39,50 +67,116 @@
 
     <div id="shutterChips" class="chips" role="group" aria-label="Shutter speed" hidden>
       <span>Shutter</span>
-      <button type="button" data-s="25" aria-pressed="false">1/25</button>
-      <button type="button" data-s="50" class="on" aria-pressed="true">1/50</button>
-      <button type="button" data-s="100" aria-pressed="false">1/100</button>
+      <div class="seg">
+        <i class="seg-ind" aria-hidden="true"></i>
+        <button type="button" data-s="25" aria-pressed="false">1/25</button>
+        <button type="button" data-s="50" class="on" aria-pressed="true">1/50</button>
+        <button type="button" data-s="100" aria-pressed="false">1/100</button>
+      </div>
     </div>
 
     <pre id="debug" class="debug" hidden></pre>
+
+    <!-- manual controls: zoom on the right edge; shutter / ISO / lens in a tabbed panel above the record bar.
+         Each #...Ctl wrapper's [hidden] = capability (set by the camera logic); the selected tab is visual only (.sel). -->
+    <div id="zoomCtl" class="zoom" hidden>
+      <output id="zoomVal" class="zoom-v" for="zoomRange">1x</output>
+      <div class="zoom-track">
+        <input id="zoomRange" type="range" min="1" max="4" step="0.1" value="1" aria-label="Zoom">
+      </div>
+      <svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 8v5M8 10.5h5"/></svg>
+    </div>
+
+    <div id="manual" class="manual" hidden>
+      <p id="ctlHint" class="ctl-hint">Keep 1/50 for the fan. Change only if you see stripes.</p>
+      <div class="panel">
+        <div id="shutterCtl" class="ctl sel" hidden>
+          <div class="ctl-head"><span>Shutter</span><output id="shutterVal" class="ctl-cur" for="shutterRange">1/50</output></div>
+          <div class="hslider detents" data-idx="2">
+            <input id="shutterRange" type="range" min="0" max="4" step="1" value="2" data-values="40,45,50,55,60" data-default="2" aria-label="Shutter speed">
+            <div class="marks" aria-hidden="true"><i>1/40</i><i>1/45</i><i class="def">1/50</i><i>1/55</i><i>1/60</i></div>
+          </div>
+        </div>
+        <div id="isoCtl" class="ctl" hidden>
+          <div class="ctl-head"><span>ISO</span><output id="isoVal" class="ctl-cur" for="isoRange">48</output></div>
+          <div class="hslider fill">
+            <input id="isoRange" type="range" min="48" max="300" step="1" value="48" aria-label="ISO">
+            <div class="marks ends" aria-hidden="true"><i>Clean</i><i>Brighter</i></div>
+          </div>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Manual settings">
+          <button id="shutterTab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="shutterCtl"
+            data-for="shutterCtl" data-hint="Keep 1/50 for the fan. Change only if you see stripes.">
+            <b class="tab-v" data-of="shutterVal">1/50</b><span>Shutter</span>
+          </button>
+          <button id="isoTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="isoCtl"
+            data-for="isoCtl" data-hint="Lowest ISO is cleanest. Raise only if it is too dark.">
+            <b class="tab-v" data-of="isoVal">48</b><span>ISO</span>
+          </button>
+          <button id="lensTab" class="tab" type="button" hidden>
+            <b class="tab-v" id="lensVal">Wide</b><span>Camera</span>
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div class="controls">
       <button id="photoBtn" class="icon-btn lg" type="button" aria-label="Take photo">
         <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
       </button>
-      <button id="recBtn" class="rec" type="button" aria-label="Record video"><span></span></button>
+      <button id="recBtn" class="rec" type="button" aria-label="Record video">
+        <svg class="prog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>
+        <span></span>
+      </button>
       <button id="flipBtn" class="icon-btn lg" type="button" aria-label="Switch camera">
         <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
       </button>
     </div>
-    <div class="flash" id="flash"></div>
   </section>
+  <!-- shutter + flash: outside the camera screen so it still plays while the result screen comes in -->
+  <div class="flash" id="flash" aria-hidden="true"></div>
 
   <!-- 3. result -->
   <section id="result" class="screen" aria-label="Your shot">
     <div class="media" id="media"></div>
     <div class="sheet">
-      <p class="sheet-t" id="resultTitle">Your video</p>
+      <span class="grip" aria-hidden="true"></span>
+      <p class="sheet-t">
+        <span class="ok-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        <span id="resultTitle">Your video</span>
+      </p>
       <div class="row">
         <button id="shareBtn" class="btn primary" type="button">
           <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></svg>Share
         </button>
         <a id="saveBtn" class="btn" download>
-          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Save
+          <svg class="ico-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          <svg class="ico-done" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          <span class="save-l">Save</span>
         </a>
       </div>
-      <button id="retakeBtn" class="btn ghost" type="button">Retake</button>
+      <button id="retakeBtn" class="btn ghost" type="button">
+        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>Retake
+      </button>
       <p class="fine" id="saveHint"></p>
     </div>
   </section>
 
   <!-- camera blocked / not available -->
   <section id="blocked" class="screen" aria-label="Camera not available">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="land-in">
       <img class="logo" src="img/logo-hypervsn-brand.svg" alt="HYPERVSN">
+      <div class="blocked-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/><path class="slash" d="M3 3l18 18"/></svg>
+      </div>
       <h1 id="blockedT">Camera access is off</h1>
       <p class="lead" id="blockedP">Allow the camera for this page in your browser settings, then try again.</p>
-      <button id="retryBtn" class="btn primary big" type="button">Try again</button>
+      <button id="retryBtn" class="btn primary big" type="button">
+        <span class="lbl">Try again</span>
+        <svg class="ico-go" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>
+        <span class="spin" aria-hidden="true"></span>
+      </button>
     </div>
   </section>
 
