@@ -415,7 +415,7 @@ document.addEventListener('input', e => {
   paintRanges();
   const out = r.id === 'zoomRange' ? $('#zoomVal') : r.closest('.ctl').querySelector('.ctl-cur');
   out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump');
-  if (r.id === 'shutterRange' && navigator.vibrate) navigator.vibrate(6);   // detent tick on Android
+  if (r.id === 'shutterRange' && r.value === r.dataset.default && navigator.vibrate) navigator.vibrate(8);   // tick when passing 1/50
 });
 syncManual();
 
@@ -423,7 +423,6 @@ syncManual();
 // shutter 1/40..1/60 (5 stops, 1/50 default), ISO phone min..300, zoom if the camera offers it, lens if several
 const caps0 = () => (track && track.getCapabilities ? track.getCapabilities() : {});
 function setOut(sel, text) { const o = $(sel); if (o && o.textContent !== text) o.textContent = text; }
-const shutterStops = () => $('#shutterRange').dataset.values.split(',').map(Number);
 
 function setupControls(caps, canManual) {
   const showExp = canManual && (manual || tuneVariant === 'unconfirmed');   // unconfirmed: moving a slider retries
@@ -452,9 +451,13 @@ let retuneT = null;
 function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { retuneT = null; if (track && !recorder) tune(); }, ms); }
 
 $('#shutterRange').addEventListener('input', e => {
-  shutter = shutterStops()[+e.target.value] || 50;
-  setOut('#shutterVal', `1/${shutter}`);
-  e.target.setAttribute('aria-valuetext', `1/${shutter} second`);
+  // smooth 1/40..1/60 in 0.1 steps; within +-0.4 of 1/50 it snaps to exactly 1/50
+  let v = +e.target.value;
+  if (Math.abs(v - 50) <= 0.4 && v !== 50) { v = 50; e.target.value = '50'; paintRanges(); }
+  shutter = v;
+  const lbl = `1/${Math.round(shutter)}`;
+  setOut('#shutterVal', lbl);
+  e.target.setAttribute('aria-valuetext', `${lbl} second`);
   retune();
 });
 $('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
