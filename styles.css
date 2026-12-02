@@ -80,7 +80,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .screen.on .land-in > :nth-child(6) { animation-delay: 250ms; }
 .screen.on .land-in > :nth-child(7) { animation-delay: 300ms; }
 .screen.on .land-in > .hero { animation: heroIn .4s var(--soft-spring) 50ms both; }
-@keyframes heroIn { from { opacity: 0; transform: scale(.8) rotate(-20deg); } to { opacity: 1; transform: none; } }
+@keyframes heroIn { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
 
 .logo { width: min(200px, 56vw); height: auto; margin-bottom: 2px; }
 h1 { margin: 0; font-size: clamp(28px, 8vw, 36px); line-height: 1.12; letter-spacing: -.02em; font-weight: 780; }
@@ -96,66 +96,85 @@ h1 .grad {
 .hint:empty { display: none; }
 .fine { margin: 0; color: var(--text-3); font-size: 13px; max-width: 34ch; }
 
-/* ---------- hero: a hologram fan with light trails (persistence of vision) ---------- */
-.hero { position: relative; width: 208px; height: 208px; margin: 2px 0 4px; display: grid; place-items: center; flex: none; }
-.halo {
-  position: absolute; inset: -34px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(79, 70, 229, .34), rgba(46, 115, 234, .14) 55%, rgba(46, 115, 234, 0));
-  animation: breathe 4.2s ease-in-out infinite;
+/* ---------- hero: a phone viewfinder on a hologram. The stripes roll over it, then "1/50 s" locks in and the
+   picture comes out clean: the page's promise in one 6 s loop. Light card, transform/opacity only. ---------- */
+.hero { position: relative; width: min(260px, 72vw); aspect-ratio: 5 / 4; margin: 4px 0 6px; flex: none; }
+.vf {
+  position: absolute; inset: 0; border-radius: 26px; overflow: hidden; isolation: isolate;
+  background: radial-gradient(120% 90% at 50% 30%, #ffffff 0%, #eef0ff 55%, #e3e6ff 100%);
+  border: 1px solid #dfe2ff;
+  box-shadow: 0 2px 6px rgba(40, 30, 120, .06), 0 22px 50px rgba(66, 11, 186, .16), inset 0 1px 0 #fff;
 }
-@keyframes breathe { 0%, 100% { opacity: .75; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
-.orbit { position: absolute; inset: 0; width: 100%; height: 100%; animation: spin 28s linear infinite; overflow: visible; }
-.orbit circle { fill: none; stroke: rgba(79, 70, 229, .32); stroke-width: .6; stroke-dasharray: .6 2.6; }
-.orbit .orbit-dot { fill: #4f46e5; stroke: rgba(79, 70, 229, .25); stroke-width: 2.4; stroke-dasharray: none; }
-.disc {
-  position: relative; width: 176px; height: 176px; border-radius: 50%; overflow: hidden; isolation: isolate;
-  background: radial-gradient(circle at 50% 42%, #2c1f8f 0%, #170f52 58%, #0e0a36 100%);
-  box-shadow: 0 0 0 5px #fff, 0 0 0 6px rgba(79, 70, 229, .18), 0 18px 40px rgba(46, 30, 140, .35), inset 0 0 30px rgba(0, 0, 0, .45);
+.scene { position: absolute; inset: 0; display: grid; place-items: center; perspective: 520px; }
+/* the light cone from the fan up to the floating object */
+.beam {
+  position: absolute; left: 50%; bottom: 22%; width: 46%; height: 52%; transform: translateX(-50%);
+  background: radial-gradient(60% 100% at 50% 100%, rgba(99, 102, 241, .26), rgba(46, 115, 234, .08) 60%, transparent 75%);
+  animation: beam 3s ease-in-out infinite;
 }
-/* trails: each blade drags a fading arc behind its bright leading edge */
-.trails, .blades { position: absolute; inset: 0; animation: spin .9s linear infinite; }
-.trails {
-  border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg,
-    rgba(99, 102, 241, 0) 0deg, rgba(99, 102, 241, .05) 30deg, rgba(129, 140, 248, .42) 80deg, rgba(186, 230, 253, .9) 89.4deg, rgba(99, 102, 241, 0) 90deg);
-  -webkit-mask: radial-gradient(circle, transparent 13%, #000 15%, #000 66%, transparent 70%);
-  mask: radial-gradient(circle, transparent 13%, #000 15%, #000 66%, transparent 70%);
+@keyframes beam { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+.fanline {
+  position: absolute; left: 50%; bottom: 20%; width: 52%; height: 6px; margin-left: -26%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(66, 11, 186, .55), rgba(46, 115, 234, .25) 60%, transparent);
 }
-.blades i {
-  position: absolute; left: 50%; top: 50%; width: 34%; height: 2px; margin-top: -1px; border-radius: 2px; transform-origin: 0 50%;
-  background: linear-gradient(90deg, rgba(165, 243, 252, 0) 18%, #a5f3fc 60%, #fff);
-  transform: rotate(-90deg);
+/* a glassy cube floating and turning above the fan */
+.cube {
+  position: relative; width: 66px; height: 66px; transform-style: preserve-3d;
+  animation: cubeSpin 9s linear infinite;
 }
-.blades i:nth-child(2) { transform: rotate(0deg); }
-.blades i:nth-child(3) { transform: rotate(90deg); }
-.blades i:nth-child(4) { transform: rotate(180deg); }
-.hub { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #a5b4fc 45%, #4338ca); box-shadow: 0 0 12px rgba(165, 180, 252, .9); }
-/* the floating "hologram": a light cube hovering in front of the blades */
-.holo {
-  position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -46px 0 0 -42px; z-index: 2; overflow: visible;
-  filter: drop-shadow(0 0 6px rgba(165, 243, 252, .75));
-  animation: hover 3.4s ease-in-out infinite;
+.cube i {
+  position: absolute; inset: 0; border-radius: 6px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, .30), rgba(46, 115, 234, .22));
+  border: 1.5px solid rgba(79, 70, 229, .75); box-shadow: inset 0 0 14px rgba(255, 255, 255, .55), 0 0 16px rgba(99, 102, 241, .25);
 }
-.holo .cube-line { stroke: url(#holoG); stroke-width: 2.2; }
-.holo .cube-face { fill: rgba(196, 181, 253, .22); stroke: none; }
-@keyframes hover { 0%, 100% { transform: translateY(3px); } 50% { transform: translateY(-5px); } }
-.sparks b {
-  position: absolute; bottom: 30%; width: 3px; height: 3px; border-radius: 50%; background: #e0f2fe; box-shadow: 0 0 6px #a5f3fc;
-  opacity: 0; animation: spark 2.8s ease-out infinite; z-index: 1;
+.cube i:nth-child(1) { transform: translateZ(33px); }
+.cube i:nth-child(2) { transform: rotateY(180deg) translateZ(33px); }
+.cube i:nth-child(3) { transform: rotateY(90deg) translateZ(33px); }
+.cube i:nth-child(4) { transform: rotateY(-90deg) translateZ(33px); }
+.cube i:nth-child(5) { transform: rotateX(90deg) translateZ(33px); }
+.cube i:nth-child(6) { transform: rotateX(-90deg) translateZ(33px); }
+/* the flicker sits on a wrapper: opacity on the 3D element itself would flatten the cube */
+.tear { margin-top: -12%; perspective: 520px; animation: cubeTear 6s steps(1, end) infinite; }
+@keyframes cubeSpin { from { transform: translateY(0) rotateX(-22deg) rotateY(0); } 50% { transform: translateY(-5px) rotateX(-22deg) rotateY(180deg); } to { transform: translateY(0) rotateX(-22deg) rotateY(360deg); } }
+/* while the stripes run, the object flickers like a badly exposed hologram */
+@keyframes cubeTear { 0%, 6%, 13%, 21%, 30%, 38% { opacity: 1; } 4%, 11%, 18%, 27%, 35% { opacity: .55; } 40%, 100% { opacity: 1; } }
+
+/* rolling exposure bands: visible for the first part of the loop, gone once the shutter locks */
+.bands {
+  position: absolute; left: 0; right: 0; top: -100%; height: 200%; pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(55, 48, 163, 0) 0 9px, rgba(55, 48, 163, .13) 9px 15px, rgba(55, 48, 163, 0) 15px 22px);
+  animation: roll 1.1s linear infinite, bandsOff 6s var(--ease-out) infinite;
 }
-.sparks b:nth-child(1) { left: 30%; animation-delay: 0s; }
-.sparks b:nth-child(2) { left: 62%; animation-delay: -.4s; }
-.sparks b:nth-child(3) { left: 44%; animation-delay: -.9s; }
-.sparks b:nth-child(4) { left: 70%; animation-delay: -1.3s; }
-.sparks b:nth-child(5) { left: 36%; animation-delay: -1.7s; }
-.sparks b:nth-child(6) { left: 55%; animation-delay: -2.1s; }
-.sparks b:nth-child(7) { left: 25%; animation-delay: -2.4s; }
-.sparks b:nth-child(8) { left: 48%; animation-delay: -.2s; }
-@keyframes spark {
-  0% { opacity: 0; transform: translateY(0) scale(.6); }
-  25% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-64px) scale(1); }
+@keyframes roll { from { transform: translateY(0); } to { transform: translateY(50%); } }
+@keyframes bandsOff { 0%, 38% { opacity: 1; } 46%, 92% { opacity: 0; } 100% { opacity: 1; } }
+
+.brackets {
+  position: absolute; inset: 12px 12px 40px; width: calc(100% - 24px); height: calc(100% - 52px); overflow: visible;
+  fill: none; stroke: #6366f1; stroke-width: 2.4; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  animation: lock 6s var(--ease-out) infinite;
 }
+.brackets path { vector-effect: non-scaling-stroke; }
+@keyframes lock {
+  0%, 38% { transform: scale(1.04); stroke: #a5b4fc; }
+  44% { transform: scale(.96); stroke: #10b981; }
+  50%, 92% { transform: scale(1); stroke: #10b981; }
+  100% { transform: scale(1.04); stroke: #a5b4fc; }
+}
+
+/* status chip: Auto (amber) -> 1/50 s (green) */
+.chip {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); height: 26px; min-width: 92px;
+  border-radius: 999px; background: rgba(255, 255, 255, .92); box-shadow: 0 4px 14px rgba(40, 30, 120, .14);
+  font-size: 12.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.chip span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; }
+.c-auto i { background: #f59e0b; }
+.c-ok i { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, .18); }
+.c-auto { animation: chipA 6s var(--ease-out) infinite; }
+.c-ok { animation: chipB 6s var(--ease-out) infinite; }
+@keyframes chipA { 0%, 38% { opacity: 1; transform: none; } 44%, 94% { opacity: 0; transform: translateY(-6px); } 100% { opacity: 1; transform: none; } }
+@keyframes chipB { 0%, 40% { opacity: 0; transform: translateY(6px); } 46%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: translateY(6px); } }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -557,8 +576,7 @@ h1 .grad {
     max-width: 800px; display: grid; grid-template-columns: auto minmax(0, 420px); column-gap: 48px; row-gap: 10px; justify-content: center;
     align-content: center; justify-items: center;
   }
-  #landing .hero { grid-column: 1; grid-row: 1 / span 6; width: 184px; height: 184px; }
-  #landing .disc { width: 156px; height: 156px; }
+  #landing .hero { grid-column: 1; grid-row: 1 / span 6; width: min(240px, 38vw); }
   #landing .land-in > :not(.hero) { grid-column: 2; }
   #landing h1 { font-size: 28px; }
   #landing .lead { font-size: 16px; }
@@ -577,8 +595,10 @@ h1 .grad {
 
 /* big decorative loops stop for reduced motion; essential feedback (press, rec state, flash) stays */
 @media (prefers-reduced-motion: reduce) {
-  .aurora i, .halo, .orbit, .trails, .blades, .sparks b, .holo, .btn.primary::after, .guide .dash, .shimmer::before, .status .dot::after { animation: none !important; }
-  .sparks { display: none; }
+  .aurora i, .beam, .cube, .tear, .bands, .brackets, .c-auto, .c-ok, .btn.primary::after, .guide .dash, .shimmer::before, .status .dot::after { animation: none !important; }
+  .bands, .c-auto { display: none; }
+  .c-ok { opacity: 1; }
+  .brackets { stroke: #10b981; }
   .screen.on .land-in > *, .screen.on .land-in > .hero { animation-duration: .01s; animation-delay: 0s; }
 }
 
