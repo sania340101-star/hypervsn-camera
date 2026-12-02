@@ -53,7 +53,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 /* soft aurora: three pre-blurred radial gradients drifting slowly (no filter, compositor only) */
 .aurora { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .aurora i {
-  position: absolute; width: 110vmax; height: 110vmax; border-radius: 50%; will-change: transform;
+  position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%;
   animation: drift 22s ease-in-out infinite alternate;
 }
 .aurora i:nth-child(1) { left: -55vmax; top: -60vmax; background: radial-gradient(closest-side, rgba(124, 58, 237, .20), rgba(124, 58, 237, 0)); }
@@ -113,7 +113,7 @@ h1 .grad {
   box-shadow: 0 0 0 5px #fff, 0 0 0 6px rgba(79, 70, 229, .18), 0 18px 40px rgba(46, 30, 140, .35), inset 0 0 30px rgba(0, 0, 0, .45);
 }
 /* trails: each blade drags a fading arc behind its bright leading edge */
-.trails, .blades { position: absolute; inset: 0; animation: spin .9s linear infinite; will-change: transform; }
+.trails, .blades { position: absolute; inset: 0; animation: spin .9s linear infinite; }
 .trails {
   border-radius: 50%;
   background: repeating-conic-gradient(from 0deg,
@@ -202,8 +202,8 @@ h1 .grad {
 }
 #camera.has-manual {
   --panel-h: 190px;
-  --ring: min(66vw, 62vh);
-  --ring: min(66vw, 62vh, calc(100dvh - var(--g-t) - var(--g-b) - var(--panel-h) - 48px));
+  --ring: min(66vw, calc(100vw - 128px), 62vh);
+  --ring: min(66vw, calc(100vw - 128px), 62vh, calc(100dvh - var(--g-t) - var(--g-b) - var(--panel-h) - 48px));
 }
 #camera button, #camera input { touch-action: manipulation; }
 #camera.on { animation: camIn var(--t-slow) var(--ease-out); }
@@ -271,7 +271,7 @@ h1 .grad {
   transition: opacity var(--t) var(--ease-out) .2s, transform var(--t) var(--ease-out) .2s;
 }
 #camera.live .guide span { opacity: 1; transform: none; }
-#camera.recording .guide span, #camera.has-manual .guide span { opacity: 0; transition-delay: 0s; }
+#camera.recording .guide span, #camera.has-manual:not(.hint-on) .guide span { opacity: 0; transition-delay: 0s; }
 
 .topbar {
   position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px;
@@ -283,7 +283,6 @@ h1 .grad {
 .icon-btn {
   width: var(--tap); height: var(--tap); flex: none; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .14);
   display: grid; place-items: center; background: rgba(255, 255, 255, .14); color: #fff;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   transition: transform var(--t-fast) var(--ease-out), opacity var(--t);
 }
 .icon-btn:active { transform: scale(.88); }
@@ -292,7 +291,7 @@ h1 .grad {
 #flipBtn:active svg { transform: rotate(180deg); }
 .icon-btn[disabled] { opacity: .35; pointer-events: none; }
 .status {
-  display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1px solid rgba(255, 255, 255, .12);
+  display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border: 1px solid rgba(255, 255, 255, .12);
   border-radius: var(--r-pill); background: rgba(0, 0, 0, .5); color: #fff; font-size: 14px; font-weight: 600;
   font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 140px);
   transition: transform var(--t-fast) var(--ease-out);
@@ -313,8 +312,6 @@ h1 .grad {
 }
 .rec-time::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s steps(2, jump-none) infinite; }
 
-/* old 1/25-1/50-1/100 chips: replaced by the manual panel (element kept for the camera logic until it is removed) */
-#shutterChips { display: none !important; }
 
 /* ---------- manual controls ---------- */
 /* shared range look: thin glass track, white thumb with an indigo halo; --f (0..1) is painted by app.js */
@@ -404,7 +401,7 @@ h1 .grad {
 .hslider input { width: 100%; position: relative; z-index: 1; }
 .hslider.fill input { --fill: #a5b4fc; }
 .hslider.detents input { --fill: rgba(255, 255, 255, .26); }
-.marks { display: flex; justify-content: space-between; margin: -6px 1px 0; font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, .6); font-variant-numeric: tabular-nums; }
+.marks { display: flex; justify-content: space-between; margin: -6px 1px 0; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); font-variant-numeric: tabular-nums; }
 .marks i { font-style: normal; width: 26px; text-align: center; white-space: nowrap; display: flex; justify-content: center; transition: color var(--t), transform var(--t) var(--ease-out); }
 .marks.ends i { width: auto; }
 /* detents: a tick per stop on the track, the recommended 1/50 stop marked with a glowing brand dot */
@@ -588,3 +585,16 @@ h1 .grad {
 /* on the camera screen the toast sits under the top bar, clear of the record bar and the manual panel */
 body:has(#camera.on) .toast { top: calc(68px + var(--safe-t)); bottom: auto; transform: translate(-50%, -12px) scale(.94); }
 body:has(#camera.on) .toast.on { transform: translate(-50%, 0) scale(1); }
+
+/* review fixes */
+.icon-btn.ghost { visibility: hidden; }   /* keeps the record button centred when there is one camera */
+#camera.recording #manual, #camera.recording #zoomCtl { opacity: .45; pointer-events: none; }
+.lens {
+  display: inline-flex; align-items: center; gap: 6px; align-self: center; min-height: 40px; margin-top: 8px; padding: 0 14px;
+  border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .1); color: #fff;
+  font-size: 14px; font-weight: 600;
+}
+.lens svg { width: 18px; height: 18px; }
+.lens b { font-variant-numeric: tabular-nums; }
+.lens:active { transform: scale(.95); }
+.panel { display: flex; flex-direction: column; }

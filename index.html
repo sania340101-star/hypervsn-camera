@@ -65,16 +65,6 @@
       <span class="rec-time" id="recTime" hidden>0:00</span>
     </div>
 
-    <div id="shutterChips" class="chips" role="group" aria-label="Shutter speed" hidden>
-      <span>Shutter</span>
-      <div class="seg">
-        <i class="seg-ind" aria-hidden="true"></i>
-        <button type="button" data-s="25" aria-pressed="false">1/25</button>
-        <button type="button" data-s="50" class="on" aria-pressed="true">1/50</button>
-        <button type="button" data-s="100" aria-pressed="false">1/100</button>
-      </div>
-    </div>
-
     <pre id="debug" class="debug" hidden></pre>
 
     <!-- manual controls: zoom on the right edge; shutter / ISO / lens in a tabbed panel above the record bar.
@@ -113,10 +103,10 @@
             data-for="isoCtl" data-hint="Lowest ISO is cleanest. Raise only if it is too dark.">
             <b class="tab-v" data-of="isoVal">48</b><span>ISO</span>
           </button>
-          <button id="lensTab" class="tab" type="button" hidden>
-            <b class="tab-v" id="lensVal">Wide</b><span>Camera</span>
-          </button>
-        </div>
+          </div>
+        <button id="lensTab" class="lens" type="button" aria-label="Switch lens" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Lens <b id="lensVal">1/2</b>
+        </button>
       </div>
     </div>
 

@@ -21,7 +21,7 @@ let stream = null, track = null, facing = 'environment', shutter = 50, manual = 
 let recorder = null, chunks = [], recT0 = 0, recTimer = null, wakeLock = null, stopAfterRec = false;
 let shot = null;   // { blob, url, name, kind }
 const ISO_MAX = 300;                 // Alex: ISO from the phone's minimum up to 300
-let isoSel = null, zoomSel = null;   // null = default (lowest ISO, current zoom)
+let isoSel = null, zoomSel = null, zoomTouchedAt = 0;   // null = default (lowest ISO, current zoom)
 let lensId = null, backCams = [];    // a chosen back camera (wide / main / tele) when the browser lists several
 
 // ---------- screens ----------
@@ -169,7 +169,7 @@ function renderStatus() {
   const dot = document.createElement('span'); dot.className = 'dot' + (ok ? '' : ' warn'); dot.setAttribute('aria-hidden', 'true');
   const sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = ok ? 'Settings applied: ' : 'Not fully applied: ';
   st.append(dot, sr, text);
-  if (s.zoom != null && caps0().zoom) setOut('#zoomVal', `${(+s.zoom).toFixed(1).replace(/\.0$/, '')}x`);
+  if (s.zoom != null && caps0().zoom && !retuneT && Date.now() - zoomTouchedAt > 2500) setOut('#zoomVal', `${(+s.zoom).toFixed(1).replace(/\.0$/, '')}x`);
   $('#debug').textContent = debugText(s);
 }
 
@@ -183,7 +183,7 @@ function debugText(s) {
 async function checkCameras() {
   try {
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-    $('#flipBtn').hidden = cams.length < 2;
+    $('#flipBtn').classList.toggle('ghost', cams.length < 2);   // invisible but keeps its slot: record stays centred
   } catch (e) { /* keep the button */ }
 }
 
@@ -194,7 +194,7 @@ function blocked(reason) {
     t.textContent = 'Camera access is off';
     p.textContent = IN_APP
       ? 'This app blocks the camera. Open the page in Chrome or Safari (menu - Open in browser).'
-      : 'Allow the camera for this page in your browser settings, then try again.';
+      : 'Tap the lock icon next to the address, set Camera to Allow, then reload the page.';
   } else if (reason === 'insecure') {
     t.textContent = 'Secure link needed';
     p.textContent = 'The camera only works on an https:// address. Scan the QR code again.';
@@ -352,7 +352,13 @@ function startWithSpinner(e) {
   Promise.resolve(startCamera()).finally(() => b.classList.remove('busy'));
 }
 // the viewfinder fades in and the guide locks on once real frames arrive
-video.addEventListener('playing', () => { if (stream) $('#camera').classList.add('live'); });
+let hintT = null;
+video.addEventListener('playing', () => {
+  if (!stream) return;
+  const cam = $('#camera'); cam.classList.add('live');
+  // the circle hint stays for the first seconds even when the manual panel is up
+  cam.classList.add('hint-on'); clearTimeout(hintT); hintT = setTimeout(() => cam.classList.remove('hint-on'), 4000);
+});
 // tap feedback on Save (a download link gives no signal of its own)
 let saveFxT = null;
 $('#saveBtn').addEventListener('click', e => {
@@ -390,6 +396,7 @@ function syncManual() {   // writes only on change: it runs from a MutationObser
     if (t.hidden !== off) t.hidden = off;
     any = any || !off;
   });
+  any = any || !$('#lensTab').hidden;
   if ($('#manual').hidden === any) $('#manual').hidden = !any;
   $('#camera').classList.toggle('has-manual', any);
   const sel = $('#manual .ctl.sel');
@@ -442,20 +449,23 @@ function setupControls(caps, canManual) {
 
 // re-apply after a slider settles; tune() carries shutter + ISO + zoom in one constraint set
 let retuneT = null;
-function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { if (track) tune(); }, ms); }
+function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { retuneT = null; if (track && !recorder) tune(); }, ms); }
 
 $('#shutterRange').addEventListener('input', e => {
   shutter = shutterStops()[+e.target.value] || 50;
   setOut('#shutterVal', `1/${shutter}`);
+  e.target.setAttribute('aria-valuetext', `1/${shutter} second`);
   retune();
 });
-$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); retune(); });
+$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
 $('#zoomRange').addEventListener('input', e => { setZoom(+e.target.value, false); });
 
 function setZoom(z, moveSlider = true) {
   const r = $('#zoomRange');
+  if (!Number.isFinite(z)) return;
   z = Math.min(+r.max, Math.max(+r.min, z));
-  zoomSel = z;
+  zoomSel = z; zoomTouchedAt = Date.now();
+  r.setAttribute('aria-valuetext', `${z.toFixed(1)} times zoom`);
   if (moveSlider) { r.value = String(z); paintRanges(); }
   setOut('#zoomVal', `${z.toFixed(1).replace(/\.0$/, '')}x`);
   retune(80);
@@ -465,7 +475,10 @@ function setZoom(z, moveSlider = true) {
 let pinch = null;
 const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 $('#camera').addEventListener('touchstart', e => {
-  if (e.touches.length === 2 && !$('#zoomCtl').hidden) pinch = { d: dist(e.touches), z: zoomSel ?? +$('#zoomRange').value };
+  if (e.touches.length !== 2 || $('#zoomCtl').hidden || recorder) return;
+  if ([...e.touches].some(t => t.target.closest && t.target.closest('input, button, .panel, .zoom'))) return;
+  const d = dist(e.touches);
+  if (d > 20) pinch = { d, z: zoomSel ?? +$('#zoomRange').value };
 }, { passive: true });
 $('#camera').addEventListener('touchmove', e => {
   if (pinch && e.touches.length === 2) setZoom(pinch.z * dist(e.touches) / pinch.d);
