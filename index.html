@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <!-- 1. landing -->
@@ -83,10 +83,10 @@
           </div>
         </div>
         <div id="isoCtl" class="ctl" hidden>
-          <div class="ctl-head"><span>ISO</span><output id="isoVal" class="ctl-cur" for="isoRange">48</output></div>
+          <div class="ctl-head"><span>Brightness · ISO</span><output id="isoVal" class="ctl-cur" for="isoRange">48</output></div>
           <div class="hslider fill">
-            <input id="isoRange" type="range" min="48" max="300" step="1" value="48" aria-label="ISO">
-            <div class="marks ends" aria-hidden="true"><i>Clean</i><i>Brighter</i></div>
+            <input id="isoRange" type="range" min="48" max="300" step="1" value="48" aria-label="Brightness (ISO)">
+            <div class="marks ends" aria-hidden="true"><i>Darker, cleaner</i><i>Brighter</i></div>
           </div>
         </div>
         <div class="tabs" role="tablist" aria-label="Manual settings">
@@ -95,8 +95,8 @@
             <b class="tab-v" data-of="shutterVal">1/50</b><span>Shutter</span>
           </button>
           <button id="isoTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="isoCtl"
-            data-for="isoCtl" data-hint="Lowest ISO is cleanest. Raise only if it is too dark.">
-            <b class="tab-v" data-of="isoVal">48</b><span>ISO</span>
+            data-for="isoCtl" data-hint="ISO sets the brightness. Keep it low for a clean picture; raise it only if it is too dark.">
+            <b class="tab-v" data-of="isoVal">48</b><span>Brightness</span>
           </button>
           </div>
         <button id="lensTab" class="lens" type="button" aria-label="Switch lens" hidden>
@@ -166,6 +166,6 @@
   </section>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>
