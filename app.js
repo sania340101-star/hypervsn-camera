@@ -275,6 +275,7 @@ function startRec() {
   recT0 = Date.now();
   $('#camera').classList.add('recording');
   $('#recBtn').setAttribute('aria-label', 'Stop recording');
+  const rc = $('.rec-cap'); if (rc) rc.textContent = 'Stop';
   const rt = $('#recTime'); rt.hidden = false; rt.textContent = '0:00';
   recTimer = setInterval(() => {
     const s = Math.floor((Date.now() - recT0) / 1000);
@@ -287,6 +288,7 @@ function recUiOff() {
   clearInterval(recTimer); recTimer = null;
   $('#camera').classList.remove('recording');
   $('#recBtn').setAttribute('aria-label', 'Record video');
+  const rc = $('.rec-cap'); if (rc) rc.textContent = 'Video';
   $('#recTime').hidden = true;
 }
 

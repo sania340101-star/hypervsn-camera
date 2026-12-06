@@ -618,3 +618,19 @@ body:has(#camera.on) .toast.on { transform: translate(-50%, 0) scale(1); }
 .lens b { font-variant-numeric: tabular-nums; }
 .lens:active { transform: scale(.95); }
 .panel { display: flex; flex-direction: column; }
+
+/* controls with captions: Photo is a white shutter that takes the picture at once (Alex 103653: the old icon looked
+   like a "photo mode" switch); Video is the red record button; Flip switches the camera */
+.cbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cap { font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.shot-btn {
+  width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .92); color: #15151c;
+  display: grid; place-items: center; padding: 0; box-shadow: 0 0 0 3px rgba(0, 0, 0, .18), 0 6px 18px rgba(0, 0, 0, .3);
+  transition: transform .14s cubic-bezier(.2, .8, .2, 1);
+}
+.shot-btn svg { width: 28px; height: 28px; }
+.shot-btn:active { transform: scale(.88); background: #fff; }
+.shot-btn[disabled] { opacity: .35; pointer-events: none; }
+#camera.recording .shot-btn, #camera.recording .cbtn .cap:not(.rec-cap) { opacity: .35; pointer-events: none; }
+#camera.recording .rec-cap { color: #fca5a5; }
+.icon-btn.ghost + .cap { visibility: hidden; }
