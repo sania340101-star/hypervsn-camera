@@ -69,6 +69,7 @@ function startCamera() {
     }
     track = stream.getVideoTracks()[0];
     track.addEventListener('ended', () => { if (current === 'camera' && !recorder) toast('The camera stopped. Tap Back and start again.'); });
+    track.addEventListener('unmute', () => setTimeout(keep, 300));   // the camera came back from an interruption
     video.srcObject = stream;
     video.classList.toggle('mirror', facing === 'user');
     show('camera');   // before play(): Safari may not settle play() on a hidden element
@@ -101,9 +102,25 @@ async function settled(t, gen, ok) {
 
 // One applyConstraints call carries everything: each call replaces the whole constraint set, so a separate
 // frameRate call would be undone by the exposure call (and the size from getUserMedia would be dropped).
+// The camera can quietly fall back to its own auto exposure (recording start, rotation, the app coming back,
+// another app touching the camera) while getSettings() still reports our values. So the constraint set that worked
+// is kept and re-applied at those moments and every few seconds; re-applying identical constraints is a no-op
+// for the camera when nothing drifted.
+let keepC = null, keepBusy = false;
+async function keep() {
+  const t = track;
+  if (!t || !keepC || keepBusy || t.readyState !== 'live' || starting) return;
+  keepBusy = true;
+  try { await t.applyConstraints(keepC); } catch (e) { /* keep the last state; next tick tries again */ }
+  keepBusy = false;
+}
+setInterval(keep, 3000);
+addEventListener('resize', () => setTimeout(keep, 400));
+
 async function tune() {
   const gen = ++tuneGen, t = track;
   if (!t) return;
+  keepC = null;
   const caps = t.getCapabilities ? t.getCapabilities() : {};
   const fps = caps.frameRate ? clamp(FPS, caps.frameRate) : FPS;
   const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
@@ -128,7 +145,7 @@ async function tune() {
     for (const [name, c] of variants) {
       try { await t.applyConstraints(c); } catch (e) { console.warn('exposure refused', name, e); continue; }
       if (gen !== tuneGen) return;
-      if (await settled(t, gen, s => s.exposureMode === 'manual' || hits(s.exposureTime, et))) { isManual = true; tuneVariant = goodVariant = name; break; }
+      if (await settled(t, gen, s => s.exposureMode === 'manual' || hits(s.exposureTime, et))) { isManual = true; tuneVariant = goodVariant = name; keepC = c; break; }
       if (gen !== tuneGen) return;
     }
     // none confirmed: keep the last request in place (a frameRate-only call would reset the phone to auto exposure)
@@ -138,7 +155,8 @@ async function tune() {
     // iPhone (and Android without manual exposure): 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s
     const tries = IS_IOS ? [{ exact: fps }, { ideal: fps }] : [{ ideal: fps }];
     for (const fr of tries) {
-      try { await t.applyConstraints({ ...SIZE, frameRate: fr, ...(zoom.zoom != null ? { advanced: [zoom] } : {}) }); break; } catch (e) { /* next try */ }
+      const c = { ...SIZE, frameRate: fr, ...(zoom.zoom != null ? { advanced: [zoom] } : {}) };
+      try { await t.applyConstraints(c); keepC = c; break; } catch (e) { /* next try */ }
     }
   }
   if (gen !== tuneGen) return;
@@ -253,6 +271,7 @@ function startRec() {
   rec.onerror = e => { console.warn('recorder error', e); try { if (rec.state !== 'inactive') rec.stop(); } catch (err) { /* already stopped */ } };
   // Safari writes fragmented mp4 with a timeslice; one chunk at the end is safer (20 s at 8 Mbps is ~20 MB)
   if (IS_IOS) rec.start(); else rec.start(1000);
+  setTimeout(keep, 300); setTimeout(keep, 1500);   // starting the recorder can reconfigure the camera
   recT0 = Date.now();
   $('#camera').classList.add('recording');
   $('#recBtn').setAttribute('aria-label', 'Stop recording');
@@ -341,6 +360,7 @@ async function retake() {
     show('camera');
     video.play().catch(() => {});
     holdWake();
+    keep();   // the camera ran behind the result screen: make sure it is still on our exposure
   } else {
     await startCamera();
   }
