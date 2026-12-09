@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <!-- 1. landing -->
@@ -58,6 +58,10 @@
       </button>
       <button id="status" class="status" type="button" aria-expanded="false" aria-controls="debug">Starting camera…</button>
       <span class="rec-time" id="recTime" hidden>0:00</span>
+      <button id="soundBtn" class="icon-btn sound-btn" type="button" aria-pressed="true" aria-label="Sound on - tap to mute" hidden>
+        <svg class="s-on" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+        <svg class="s-off" viewBox="0 0 24 24" style="display:none"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
+      </button>
     </div>
 
     <pre id="debug" class="debug" hidden></pre>
@@ -175,6 +179,6 @@
   </section>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=14"></script>
+  <script type="module" src="app.js?v=15"></script>
 </body>
 </html>

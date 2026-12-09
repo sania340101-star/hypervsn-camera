@@ -64,13 +64,18 @@ function startCamera() {
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return blocked('nosupport');
     try {
       const where = lensId ? { deviceId: { exact: lensId } } : { facingMode: { ideal: facing } };
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...where, ...SIZE, frameRate: { ideal: FPS } } });
+      const v = { ...where, ...SIZE, frameRate: { ideal: FPS } };
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: v }); }
+      catch (ea) { if (ea.name === 'OverconstrainedError') throw ea; stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); }   // mic refused or missing: video only
     } catch (e) {
       if (e.name !== 'OverconstrainedError') return blocked(e.name);
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } }); }
       catch (e2) { return blocked(e2.name); }
     }
     track = stream.getVideoTracks()[0];
+    mic = stream.getAudioTracks()[0] || null;
+    if (mic) mic.enabled = soundOn;
+    renderSound();
     track.addEventListener('ended', () => { if (current === 'camera' && !recorder) toast('The camera stopped. Tap Back and start again.'); });
     track.addEventListener('unmute', () => setTimeout(keep, 300));   // the camera came back from an interruption
     video.srcObject = stream;
@@ -83,6 +88,31 @@ function startCamera() {
     await tune();
   })().finally(() => { starting = null; $('#flipBtn').disabled = false; });
   return starting;
+}
+
+// ---------- sound: recorded with the video, mute toggle top right (remembered on this phone) ----------
+// raw room sound: no echo cancelling / noise suppression (they eat music and the fan's hum oddly)
+const AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+let mic = null, soundOn = true;
+try { soundOn = localStorage.getItem('hvSound') !== 'off'; } catch (e) { /* private mode */ }
+function renderSound() {
+  const b = $('#soundBtn'); if (!b) return;
+  b.hidden = false;
+  const on = !!mic && soundOn;
+  b.classList.toggle('off', !on);
+  b.classList.toggle('nomic', !mic);
+  b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-label', !mic ? 'No microphone - video without sound' : on ? 'Sound on - tap to mute' : 'Sound off - tap to record sound');
+  b.querySelector('.s-on').style.display = on ? '' : 'none';
+  b.querySelector('.s-off').style.display = on ? 'none' : '';
+}
+function toggleSound() {
+  if (!mic) { toast('No microphone access: videos are recorded without sound.'); return; }
+  soundOn = !soundOn;
+  mic.enabled = soundOn;   // works mid-recording too
+  try { localStorage.setItem('hvSound', soundOn ? 'on' : 'off'); } catch (e) { /* private mode */ }
+  renderSound();
+  toast(soundOn ? 'Sound on' : 'Sound off', 1200);
 }
 
 const clamp = (v, r) => r ? Math.min(r.max ?? v, Math.max(r.min ?? v, v)) : v;
@@ -246,7 +276,9 @@ function releaseWake() { if (wakeLock) { wakeLock.release().catch(() => {}); wak
 // ---------- record / photo ----------
 function pickMime() {
   if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
-  for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
+  // with a mic track the container needs an audio codec too: try the audio+video forms first
+  const list = mic ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : [];
+  for (const m of [...list, 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
     if (MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
@@ -258,7 +290,7 @@ function startRec() {
   const opts = { videoBitsPerSecond: 8000000 };
   if (mime) opts.mimeType = mime;
   let rec;
-  try { rec = new MediaRecorder(stream, opts); }
+  try { rec = new MediaRecorder(stream, opts); }   // the stream carries the mic track when there is one; mute = track disabled (silent audio)
   catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { toast('Video could not start.'); return; } }
   recorder = rec; chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -546,6 +578,7 @@ $('#retryBtn').addEventListener('click', startWithSpinner);
 $('#backBtn').addEventListener('click', () => { stopCamera(); show('landing'); });
 $('#recBtn').addEventListener('click', () => (recorder ? stopRec() : startRec()));
 $('#photoBtn').addEventListener('click', takePhoto);
+$('#soundBtn').addEventListener('click', toggleSound);
 $('#flipBtn').addEventListener('click', () => {
   if (starting || recorder) return;
   facing = facing === 'environment' ? 'user' : 'environment';

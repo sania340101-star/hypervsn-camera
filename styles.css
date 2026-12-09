@@ -634,3 +634,9 @@ body:has(#camera.on) .toast.on { transform: translate(-50%, 0) scale(1); }
 #camera.recording .shot-btn, #camera.recording .cbtn .cap:not(.rec-cap) { opacity: .35; pointer-events: none; }
 #camera.recording .rec-cap { color: #fca5a5; }
 .icon-btn.ghost + .cap { visibility: hidden; }
+
+/* sound toggle, top right (Alex 104803): on = white glass, off = red slash look */
+.topbar .sound-btn { margin-left: auto; }
+.topbar .rec-time:not([hidden]) + .sound-btn { margin-left: 8px; }
+.sound-btn.off { background: rgba(229, 72, 77, .85); border-color: rgba(255, 255, 255, .25); }
+.sound-btn.nomic { opacity: .5; }
