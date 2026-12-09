@@ -640,3 +640,6 @@ body:has(#camera.on) .toast.on { transform: translate(-50%, 0) scale(1); }
 .topbar .rec-time:not([hidden]) + .sound-btn { margin-left: 8px; }
 .sound-btn.off { background: rgba(229, 72, 77, .85); border-color: rgba(255, 255, 255, .25); }
 .sound-btn.nomic { opacity: .5; }
+
+/* version label (Alex 104830) */
+.ver { margin: 6px 0 0; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; letter-spacing: .02em; }

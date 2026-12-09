@@ -30,3 +30,8 @@ Local dev: `python -m http.server 8811` and open http://localhost:8811/.
   have no stripes compared with the stock camera; Share saves to Gallery.
 - iPhone Safari: status "25 fps mode"; compare with the stock camera; Share - Save Video lands in Photos.
 - Camera denied -> "Camera access is off" screen; landscape; 20 s recording; Instagram/Telegram in-app browser hint.
+
+## Version
+`version.json` holds the version shown on the start screen, in the debug panel (tap the status pill) and on the
+camera.hypervsn.com router page. Every change: bump `version.json` AND the `?v=N` on the css/js links in index.html
+(same N as the minor version, e.g. 1.16 -> ?v=16).

@@ -232,7 +232,7 @@ function debugText(s) {
   const caps = track && track.getCapabilities ? track.getCapabilities() : {};
   const pick = o => Object.fromEntries(['exposureMode', 'exposureTime', 'iso', 'frameRate', 'zoom', 'width', 'height', 'focusMode', 'whiteBalanceMode', 'exposureCompensation']
     .filter(k => o[k] !== undefined).map(k => [k, o[k]]));
-  return `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\nmanual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n${navigator.userAgent}`;
+  return `${VERSION ? `HYPERVSN Camera ${VERSION}\n` : ''}settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\nmanual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n${navigator.userAgent}`;
 }
 
 async function checkCameras() {
@@ -578,6 +578,12 @@ $('#retryBtn').addEventListener('click', startWithSpinner);
 $('#backBtn').addEventListener('click', () => { stopCamera(); show('landing'); });
 $('#recBtn').addEventListener('click', () => (recorder ? stopRec() : startRec()));
 $('#photoBtn').addEventListener('click', takePhoto);
+// version label (landing + debug panel): one source, version.json - bump it together with the ?v= asset links
+let VERSION = '';
+fetch('version.json', { cache: 'no-store' }).then(r => r.json()).then(v => {
+  VERSION = `v${v.version} · ${v.date}`;
+  const el = $('#verLanding'); if (el) el.textContent = `HYPERVSN Camera ${VERSION}`;
+}).catch(() => {});
 $('#soundBtn').addEventListener('click', toggleSound);
 $('#flipBtn').addEventListener('click', () => {
   if (starting || recorder) return;
