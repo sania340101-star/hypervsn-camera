@@ -123,6 +123,10 @@ let goodVariant = '';   // the last form that worked on this phone
 // Samsung reports exposureMode 'continuous' while it does run the requested exposure time: a match counts as applied
 const hits = (have, want) => !!have && Math.abs(have - want) <= want * 0.06;
 
+// a camera call that never answers (seen on Samsung) must not freeze the controls: give up after 2.5 s
+const apply = (t, c) => Promise.race([t.applyConstraints(c),
+  new Promise((_, no) => setTimeout(() => no(new Error('applyConstraints timeout')), 2500))]);
+
 // poll getSettings() until ok() or ~1.5 s
 async function settled(t, gen, ok) {
   for (let i = 0; i < 8; i++) {
@@ -139,12 +143,12 @@ async function settled(t, gen, ok) {
 // another app touching the camera) while getSettings() still reports our values. So the constraint set that worked
 // is kept and re-applied at those moments and every few seconds; re-applying identical constraints is a no-op
 // for the camera when nothing drifted.
-let keepC = null, keepBusy = false;
+let keepC = null, keepBusy = false, tuning = false;
 async function keep() {
   const t = track;
-  if (!t || !keepC || keepBusy || t.readyState !== 'live' || starting) return;
+  if (!t || !keepC || keepBusy || tuning || t.readyState !== 'live' || starting) return;   // never over a tune in progress (it would put the old ISO back)
   keepBusy = true;
-  try { await t.applyConstraints(keepC); } catch (e) { /* keep the last state; next tick tries again */ }
+  try { await apply(t, keepC); } catch (e) { /* keep the last state; next tick tries again */ }
   keepBusy = false;
 }
 setInterval(keep, 3000);
@@ -153,6 +157,10 @@ addEventListener('resize', () => setTimeout(keep, 400));
 async function tune() {
   const gen = ++tuneGen, t = track;
   if (!t) return;
+  tuning = true;
+  try { await tuneRun(gen, t); } finally { if (gen === tuneGen) tuning = false; }
+}
+async function tuneRun(gen, t) {
   keepC = null;
   const caps = t.getCapabilities ? t.getCapabilities() : {};
   const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
@@ -177,20 +185,27 @@ async function tune() {
     const last = variants.findIndex(v => v[0] === goodVariant);
     if (last > 0) variants.unshift(variants.splice(last, 1)[0]);
     for (const [name, c] of variants) {
-      try { await t.applyConstraints(c); } catch (e) { console.warn('exposure refused', name, e); continue; }
+      try { await apply(t, c); } catch (e) { console.warn('exposure refused', name, e); continue; }
       if (gen !== tuneGen) return;
-      if (await settled(t, gen, s => s.exposureMode === 'manual' || hits(s.exposureTime, et))) { isManual = true; tuneVariant = goodVariant = name; keepC = c; break; }
+      if (await settled(t, gen, s => s.exposureMode === 'manual' || hits(s.exposureTime, et) || (iso.iso != null && name !== 'plain' && Math.abs((s.iso ?? -99) - iso.iso) <= 1))) { isManual = true; tuneVariant = goodVariant = name; keepC = c; break; }
       if (gen !== tuneGen) return;
     }
-    // none confirmed: keep the last request in place (a frameRate-only call would reset the phone to auto exposure)
-    if (!isManual) tuneVariant = 'unconfirmed';
+    // none confirmed: put the fullest form the phone takes back and keep it (the plain form has no ISO: leaving it
+    // in place reset the ISO and the slider looked dead until a reload). A frameRate-only call would mean auto exposure.
+    if (!isManual) {
+      tuneVariant = 'unconfirmed';
+      for (const [, c] of variants.filter(v => v[0] !== 'plain' || !iso.iso)) {
+        if (gen !== tuneGen) return;
+        try { await apply(t, c); keepC = c; break; } catch (e) { /* next form */ }
+      }
+    }
   }
   if (!isManual && !canManual) {
     // iPhone (and Android without manual exposure): 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s
     const tries = IS_IOS ? [{ exact: fps }, { ideal: fps }] : [{ ideal: fps }];
     for (const fr of tries) {
       const c = { ...SIZE, frameRate: fr, ...(zoom.zoom != null ? { advanced: [zoom] } : {}) };
-      try { await t.applyConstraints(c); keepC = c; break; } catch (e) { /* next try */ }
+      try { await apply(t, c); keepC = c; break; } catch (e) { /* next try */ }
     }
   }
   if (gen !== tuneGen) return;
@@ -300,6 +315,7 @@ function startRec() {
   rec.onstop = () => {
     recUiOff();
     if (recorder === rec) recorder = null;
+    if (retuneLater) { retuneLater = false; retune(0); }
     const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
     if (chunks.length) finish(new Blob(chunks, { type }), 'video');
     else toast('Recording failed, please try again.');
@@ -511,7 +527,9 @@ function setupControls(caps, canManual) {
 
 // re-apply after a slider settles; tune() carries shutter + ISO + zoom in one constraint set
 let retuneT = null;
-function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { retuneT = null; if (track && !recorder) tune(); }, ms); }
+// while recording the camera is not reconfigured; a slider moved meanwhile is applied when the recording ends
+let retuneLater = false;
+function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { retuneT = null; if (!track) return; if (recorder) retuneLater = true; else tune(); }, ms); }
 
 $('#shutterRange').addEventListener('input', e => {
   // smooth 1/40..1/60 in 0.1 steps; within +-0.4 of 1/50 it snaps to exactly 1/50
