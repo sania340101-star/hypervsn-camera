@@ -12,7 +12,10 @@ const DEBUG = params.has('debug');
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IN_APP = /FBAN|FBAV|Instagram|Line\/|Telegram|WhatsApp|LinkedInApp|Snapchat|TikTok/i.test(navigator.userAgent);
 const MAX_REC_S = 20;
-const FPS = 25;
+// With manual exposure 1/50 s each frame already spans one full blade pass (750 RPM x 4 blades = 50 Hz), so the
+// frame rate does not matter for stripes: 30 fps (smooth, standard). Without manual exposure the 25 fps lock is the
+// lever that keeps the exposure long (iPhone web fallback).
+const FPS = 30, FPS_AUTO = 25;
 const UNITS_PER_S = 10000;   // exposureTime is in 100 microsecond units: 1/50 s = 200
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 
@@ -122,8 +125,9 @@ async function tune() {
   if (!t) return;
   keepC = null;
   const caps = t.getCapabilities ? t.getCapabilities() : {};
-  const fps = caps.frameRate ? clamp(FPS, caps.frameRate) : FPS;
   const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
+  const want = canManual ? FPS : FPS_AUTO;
+  const fps = caps.frameRate ? clamp(want, caps.frameRate) : want;
   let isManual = false;
   tuneVariant = '';
   // zoom rides along in every constraint set (a call without it would reset the zoom, and vice versa)
@@ -179,8 +183,8 @@ function renderStatus() {
     text = [`1/${Math.round(UNITS_PER_S / s.exposureTime)} s`, s.iso != null ? `ISO ${Math.round(s.iso)}` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
     ok = Math.abs(s.exposureTime - want) <= want * 0.25;
   } else if (IS_IOS) {
-    text = `${fps ?? FPS} fps mode`;
-    ok = !fps || fps <= FPS + 1;
+    text = `${fps ?? FPS_AUTO} fps mode`;
+    ok = !fps || fps <= FPS_AUTO + 1;
   } else {
     text = ['Auto', s.exposureTime ? `1/${Math.round(UNITS_PER_S / s.exposureTime)} s` : '', s.iso != null ? `ISO ${Math.round(s.iso)}` : '', fps ? `${fps} fps` : ''].filter(Boolean).join(' · ');
     ok = false;
