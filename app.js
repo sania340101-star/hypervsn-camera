@@ -249,7 +249,9 @@ function blocked(reason) {
     t.textContent = 'Camera access is off';
     p.textContent = IN_APP
       ? 'This app blocks the camera. Open the page in Chrome or Safari (menu - Open in browser).'
-      : 'Tap the lock icon next to the address, set Camera to Allow, then reload the page.';
+      : /Android/.test(navigator.userAgent)
+        ? 'Allow the camera for your browser: Android Settings - Apps - Chrome (or your browser) - Permissions - Camera - Allow. Then tap Try again.'
+        : 'Tap the lock icon next to the address, set Camera to Allow, then reload the page.';
   } else if (reason === 'insecure') {
     t.textContent = 'Secure link needed';
     p.textContent = 'The camera only works on an https:// address. Scan the QR code again.';
