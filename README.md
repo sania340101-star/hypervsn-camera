@@ -14,7 +14,10 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
     such phones get 1x (no guessing).
-  - Shutter: discrete 1/40 1/45 1/50 1/55 1/60 1/62, default 1/50. ISO: phone minimum .. 200, default minimum.
+  - Shutter: smooth 1/40..1/62 in 0.1 steps (fan RPM drifts: 1/49, 1/59), snaps to exactly 1/50 within +-0.4;
+    ticks 1/40 1/45 1/50 1/55 1/60 1/62 are labels only. ISO: phone minimum .. 200, default minimum.
+  - Look: the v1.20 visual design (glass panel, tabs with values, white Photo shutter, captions); APP-2642 changed
+    the behaviour, not the style.
   - Reset to Recommended Settings: Wide (if any), 1/50, lowest ISO.
   - Zoom: up to 2x of the Standard lens (Wide 0.5x..2x), static end labels, live value next to the thumb; pinch,
     Flip and lens switches clamp to it; Flip keeps a custom zoom where the other camera supports it.

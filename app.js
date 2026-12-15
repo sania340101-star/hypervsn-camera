@@ -22,11 +22,13 @@ const VIDEO_BPS = 6000000, AUDIO_BPS = 128000;
 const FPS = 30, FPS_AUTO = 25;
 const UNITS_PER_S = 10000;   // exposureTime is in 100 microsecond units: 1/50 s = 200
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-const SHUTTERS = [40, 45, 50, 55, 60, 62], SHUTTER_DEF = 2;   // discrete stops, 1/50 recommended
+// shutter: smooth 1/40..1/62 in 0.1 steps (fan RPM drifts: 1/49, 1/59 are needed), snaps to exactly 1/50 within +-0.4;
+// the stops 1/40 1/45 1/50 1/55 1/60 1/62 are notches/labels only
+const SHUTTER_DEF = 50, SHUTTER_STOPS = [40, 45, 50, 55, 60, 62];
 const ISO_MAX = 200;                 // APP-2642: ISO from the phone's minimum up to 200
 
 const video = $('#preview');
-let stream = null, track = null, facing = 'environment', shutter = SHUTTERS[SHUTTER_DEF], manual = false, starting = null, tuneGen = 0;
+let stream = null, track = null, facing = 'environment', shutter = SHUTTER_DEF, manual = false, starting = null, tuneGen = 0;
 let recorder = null, chunks = [], recT0 = 0, recDur = 0, recTimer = null, wakeLock = null, stopAfterRec = false;
 let shot = null;   // { blob, url, name, kind, dur, done }
 let isoSel = null, zoomSel = null, zoomTouchedAt = 0;   // null = default (lowest ISO, current zoom)
@@ -394,7 +396,7 @@ function pickMime() {
   return '';
 }
 const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* no haptics */ } };
-const clock = s => `00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function startRec() {
@@ -435,6 +437,7 @@ function startRec() {
   const max = maxRec();
   $('#camera').classList.add('recording');
   $('#recBtn').setAttribute('aria-label', 'Stop recording');
+  $('.rec-cap').textContent = 'Stop';
   $('#recTime').hidden = false; $('#recClock').textContent = clock(0);
   const ring = $('#recBtn .prog circle');
   ring.style.strokeDashoffset = '100';
@@ -450,6 +453,7 @@ function recUiOff() {
   clearInterval(recTimer); recTimer = null;
   $('#camera').classList.remove('recording');
   $('#recBtn').setAttribute('aria-label', 'Record video');
+  $('.rec-cap').textContent = 'Video';
   $('#recTime').hidden = true;
   const ring = $('#recBtn .prog circle'); if (ring) ring.style.strokeDashoffset = '100';
 }
@@ -633,7 +637,6 @@ function paintRanges() {
     r.style.setProperty('--f', f);
     if (r.id === 'zoomRange') r.parentElement.style.setProperty('--f', f);
     const h = r.closest('.hslider');
-    if (h && h.classList.contains('ticks')) h.dataset.idx = r.value;
   });
 }
 let selTab = null;   // the tab the user picked (kept across retunes and Retake)
@@ -681,15 +684,15 @@ function setupControls(caps, canManual) {
   const showExp = canManual && (manual || tuneVariant === 'unconfirmed');   // unconfirmed: moving a slider retries
   $('#shutterTab').hidden = !showExp;
   const r0 = $('#shutterRange');
-  r0.value = String(Math.max(0, SHUTTERS.indexOf(shutter)));
-  r0.setAttribute('aria-valuetext', `1/${shutter} second`);
+  r0.value = String(shutter);
+  renderShutter();
   const isoOk = showExp && !!caps.iso;
   $('#isoTab').hidden = !isoOk;
   if (isoOk) {
     const r = $('#isoRange'), lo = Math.round(caps.iso.min), hi = Math.max(lo, Math.round(Math.min(ISO_MAX, caps.iso.max)));
     r.min = lo; r.max = hi; r.step = Math.max(1, Math.round(caps.iso.step || 1));
     r.value = String(Math.round(clamp(isoSel ?? lo, { min: lo, max: hi })));
-    setOut('#isoVal', r.value);
+    setOut('#isoVal', r.value); setOut('#isoTabV', r.value);
   }
   const zl = caps.zoom ? zoomLimits(caps) : null;
   const zoomOk = !!(zl && zl.max > zl.min);
@@ -713,14 +716,22 @@ let retuneLater = false;
 function retune(ms = 120) { clearTimeout(retuneT); retuneT = setTimeout(() => { retuneT = null; if (!track) return; if (recorder) retuneLater = true; else tune(); }, ms); }
 
 $('#shutterRange').addEventListener('input', e => {
-  const i = Math.round(+e.target.value);
-  if (SHUTTERS[i] === shutter) return;
-  shutter = SHUTTERS[i];
-  e.target.setAttribute('aria-valuetext', `1/${shutter} second`);
-  buzz(6);
+  let v = +e.target.value;
+  if (Math.abs(v - SHUTTER_DEF) <= 0.4 && v !== SHUTTER_DEF) { v = SHUTTER_DEF; e.target.value = String(v); paintRanges(); }
+  if (v === shutter) return;
+  if (v === SHUTTER_DEF) buzz(8);   // tick when passing 1/50
+  shutter = v;
+  renderShutter();
   retune();
 });
-$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
+function renderShutter() {
+  const lbl = `1/${Math.round(shutter)}`;
+  setOut('#shutterVal', lbl); setOut('#shutterTabV', lbl);
+  $('#shutterRange').setAttribute('aria-valuetext', `${lbl} second`);
+  $('#shutterCtl').classList.toggle('is-default', shutter === SHUTTER_DEF);
+  document.querySelectorAll('#shutterCtl .marks i').forEach((m, i) => m.classList.toggle('near', Math.abs(SHUTTER_STOPS[i] - shutter) < 0.5));
+}
+$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); setOut('#isoTabV', String(isoSel)); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
 $('#zoomRange').addEventListener('input', e => { setZoom(+e.target.value, false); });
 
 function setZoom(z, moveSlider = true) {
@@ -807,6 +818,7 @@ function setupLens(caps) {
   renderLens();
 }
 function renderLens() {
+  setOut('#lensTabV', lens === 'wide' ? '0.5x' : '1x');
   $('#lensWide').setAttribute('aria-pressed', String(lens === 'wide'));
   $('#lensStd').setAttribute('aria-pressed', String(lens !== 'wide'));
 }
@@ -822,8 +834,8 @@ $('#lensStd').addEventListener('click', () => selectLens('std'));
 // Reset to Recommended Settings: Wide lens (when the phone has it), 1/50, lowest ISO
 $('#resetBtn').addEventListener('click', () => {
   if (starting || recorder) return;
-  shutter = SHUTTERS[SHUTTER_DEF]; isoSel = null;
-  const r = $('#shutterRange'); r.value = String(SHUTTER_DEF); r.setAttribute('aria-valuetext', `1/${shutter} second`);
+  shutter = SHUTTER_DEF; isoSel = null;
+  $('#shutterRange').value = String(SHUTTER_DEF); renderShutter();
   const want = lensMode ? 'wide' : 'std';
   if (lensMode === 'device' && want !== lens) { lens = want; renderLens(); lensId = wideId; zoomSel = null; startCamera(); }
   else { if (lensMode === 'zoom') { lens = want; renderLens(); zoomSel = wideZoom; } else zoomSel = null; tune(); }
