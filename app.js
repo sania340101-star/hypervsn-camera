@@ -232,7 +232,7 @@ async function tuneRun(gen, t) {
     lens = 'wide'; lensMode = 'zoom'; wideZoom = Math.max(caps.zoom.min, 0.5); zoomSel = wideZoom;
   }
   // zoom rides along in every constraint set (a call without it would reset the zoom, and vice versa)
-  const zoom = caps.zoom && zoomSel != null ? { zoom: clamp(zoomSel, caps.zoom) } : {};
+  const zoom = caps.zoom && zoomSel != null ? { zoom: clamp(zoomSel, zoomLimits(caps)) } : {};
   if (canManual) {
     const et = clamp(UNITS_PER_S / shutter, caps.exposureTime);
     const iso = caps.iso ? { iso: clamp(isoSel ?? caps.iso.min, { min: caps.iso.min, max: Math.max(caps.iso.min, Math.min(ISO_MAX, caps.iso.max)) }) } : {};
@@ -274,7 +274,7 @@ async function tuneRun(gen, t) {
   if (gen !== tuneGen) return;
   // the zoom moved while this tune ran (e.g. pinch on a recording started mid-tune): the kept set follows it
   if (keepC && caps.zoom && zoomSel != null) {
-    const z = clamp(zoomSel, caps.zoom);
+    const z = clamp(zoomSel, zoomLimits(caps));
     if (z !== zoom.zoom) { keepC = withZoom(keepC, z); keepSoon(); }
   }
   manual = isManual;
@@ -665,6 +665,12 @@ const caps0 = () => (track && track.getCapabilities ? track.getCapabilities() : 
 function setOut(sel, text) { const o = $(sel); if (o && o.textContent !== text) o.textContent = text; }
 // zoom labels in lens terms: on its own ultra-wide camera the camera's 1x is the user's 0.5x
 const zoomScale = () => (lensMode === 'device' && wideId && lensId === wideId ? 0.5 : 1);
+// zoom range: the camera's minimum up to 2x of the Standard lens (mockup; no higher presets), in this camera's units
+const ZOOM_MAX_X = 2;
+function zoomLimits(caps) {
+  const lo = caps.zoom.min;
+  return { min: lo, max: Math.max(lo, Math.min(caps.zoom.max, ZOOM_MAX_X / zoomScale())) };
+}
 const zlabel = z => `${(+z * zoomScale()).toFixed(1).replace(/\.0$/, '')}x`;
 function zoomLabels() {
   const r = $('#zoomRange');
@@ -685,12 +691,14 @@ function setupControls(caps, canManual) {
     r.value = String(Math.round(clamp(isoSel ?? lo, { min: lo, max: hi })));
     setOut('#isoVal', r.value);
   }
-  const zoomOk = !!(caps.zoom && caps.zoom.max > caps.zoom.min);
+  const zl = caps.zoom ? zoomLimits(caps) : null;
+  const zoomOk = !!(zl && zl.max > zl.min);
   $('#zoomCtl').hidden = !zoomOk;
   if (zoomOk) {
     const r = $('#zoomRange'), s = settings();
-    r.min = caps.zoom.min; r.max = Math.min(caps.zoom.max, Math.max(1, caps.zoom.min) * 10); r.step = caps.zoom.step || 0.1;
-    r.value = String(zoomSel ?? s.zoom ?? caps.zoom.min);
+    r.min = zl.min; r.max = zl.max; r.step = caps.zoom.step || 0.1;
+    if (zoomSel != null) zoomSel = clamp(zoomSel, zl);   // Flip / lens switch: the kept zoom within this camera's range
+    r.value = String(clamp(zoomSel ?? s.zoom ?? zl.min, zl));
   }
   setupLens(caps);
   if (zoomOk) zoomLabels();

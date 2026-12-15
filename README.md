@@ -16,6 +16,8 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
     such phones get 1x (no guessing).
   - Shutter: discrete 1/40 1/45 1/50 1/55 1/60 1/62, default 1/50. ISO: phone minimum .. 200, default minimum.
   - Reset to Recommended Settings: Wide (if any), 1/50, lowest ISO.
+  - Zoom: up to 2x of the Standard lens (Wide 0.5x..2x), static end labels, live value next to the thumb; pinch,
+    Flip and lens switches clamp to it; Flip keeps a custom zoom where the other camera supports it.
   - Sound is ON at every new session; muting stays for the session (Retake, Flip), not across visits.
   - Tap on the preview focuses there where the browser supports `pointsOfInterest`; the same call carries the manual
     exposure set, which is re-applied afterwards.
