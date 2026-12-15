@@ -3,14 +3,33 @@
 One-page web app: a visitor scans the QR code next to a HYPERVSN holographic fan and films it with their own phone,
 with camera settings that match the spinning blades (no stripes, torn edges or holes). No install, no backend.
 
-- Android (Chrome / Chromium browsers): manual exposure 1/50 s (`exposureTime` 200, unit 100 us), lowest ISO, 25 fps.
-  The real values are read back from `track.getSettings()` and shown in the status pill (green dot = applied,
-  amber = the phone kept something else). Shutter chips 1/25 - 1/50 - 1/100 for on-site tuning.
+- Android (Chrome / Chromium browsers): manual exposure 1/50 s (`exposureTime` 200, unit 100 us), lowest ISO, 30 fps.
+  The applied constraint set is kept and re-applied every 3 s and at recording start, rotation and camera unmute
+  (`keep()`), because Android can fall back to auto exposure. If manual exposure does not apply, the user sees a
+  short warning above the settings panel.
 - iPhone (all iOS browsers are WebKit): no manual exposure from the web, so the camera is locked to 25 fps (keeps the
-  exposure long) and the landing page says so honestly.
-- Video: MediaRecorder (mp4/avc1 where supported, else webm), 8 Mbps, auto stop at 20 s. Photo: a frame from the live
-  video (keeps the tuned exposure), JPEG 0.92.
-- Share via the phone share sheet (`navigator.share` with files); Save = download link. On iPhone: Share - Save Video.
+  exposure long) and the landing page says so honestly. (The iOS App Clip is a separate native app.)
+- Camera screen (APP-2642): live preview, zoom slider on the right edge, a tip banner (once per session, Info re-opens
+  it), a translucent panel Lens | Shutter | ISO, bottom bar Sound | Record | Flip + Photo. No in-app Back button.
+  - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
+    wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
+    such phones get 1x (no guessing).
+  - Shutter: discrete 1/40 1/45 1/50 1/55 1/60 1/62, default 1/50. ISO: phone minimum .. 200, default minimum.
+  - Reset to Recommended Settings: Wide (if any), 1/50, lowest ISO.
+  - Sound is ON at every new session; muting stays for the session (Retake, Flip), not across visits.
+  - Tap on the preview focuses there where the browser supports `pointsOfInterest`; the same call carries the manual
+    exposure set, which is re-applied afterwards.
+- Video: MediaRecorder (mp4/avc1 where supported, else webm), 6 Mbps video + 128 kbps sound, up to 60 s (~46 MB),
+  auto stop at 60 s. While recording only the timer, Stop (with a red progress ring) and zoom are shown.
+  Before recording a rough storage check (`navigator.storage.estimate`, the browser quota, not the exact free space)
+  shows "Not Enough Storage" when less than one 60 s clip fits.
+- Photo: a frame from the live video (keeps the tuned exposure), JPEG 0.92.
+- Result: video = first frame + Play + duration, tap = full-screen player (play/pause, scrub, sound, close); photo =
+  the picture in its own proportions. Share via the phone share sheet (`navigator.share` with files); Save =
+  download link. On iPhone: Share - Save Video. Retake keeps Lens, Shutter, ISO and the same camera.
+- System Back: on the camera = back to the start screen; during a recording = own dialog (keep recording / stop and
+  keep the video); on an unsaved result = asks before discarding; in the player = closes it. Leaving the page while
+  recording stops and keeps the clip.
 - Nothing is uploaded. Media stays in the browser as blobs until saved or shared.
 
 ## Files
@@ -18,20 +37,25 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
 
 ## URL parameters (optional, from the QR)
 - `d=<event>` and `device=<id>` - only used in the file name: `hypervsn-<event>-<device>-<date>.mp4`.
-- `debug` - show the camera settings/capabilities panel at start (tap the status pill to toggle it anyway).
+- `debug` - show the tester panel (applied exposure, capabilities, lens, storage) at start. Without it: press and
+  hold the Info (i) button on the camera screen.
+
+## Test hooks
+- `window.__hvMaxRec = <seconds>` shortens the 60 s recording limit (automated tests).
 
 ## Deploy
 Any static web server, but it MUST be HTTPS (browsers allow the camera only in a secure context; `localhost` is the
-exception for development). Planned: D30 behind a Cloudflare tunnel, like checklist.hypervsn.com.
+exception for development). Live: GitHub Pages.
 Local dev: `python -m http.server 8811` and open http://localhost:8811/.
 
 ## Test checklist
-- Android x2 (one Samsung): status shows ~1/50 s and the lowest ISO with a green dot; video and photo of a running fan
-  have no stripes compared with the stock camera; Share saves to Gallery.
-- iPhone Safari: status "25 fps mode"; compare with the stock camera; Share - Save Video lands in Photos.
-- Camera denied -> "Camera access is off" screen; landscape; 20 s recording; Instagram/Telegram in-app browser hint.
+- Android x2 (one Samsung): tester panel shows ~1/50 s and the lowest ISO ("OK"); video and photo of a running fan
+  have no stripes compared with the stock camera; Share saves to Gallery; Lens default (Wide where available).
+- iPhone Safari: tester panel "25 fps mode"; compare with the stock camera; Share - Save Video lands in Photos.
+- Camera denied -> "Camera access is off" screen, allow in settings, come back -> camera starts; landscape;
+  60 s recording auto stop; system Back while recording; Instagram/Telegram in-app browser hint.
 
 ## Version
-`version.json` holds the version shown on the start screen, in the debug panel (tap the status pill) and on the
-camera.hypervsn.com router page. Every change: bump `version.json` AND the `?v=N` on the css/js links in index.html
+`version.json` holds the version shown on the start screen, in the tester panel and on the camera.hypervsn.com
+router page. Every change: bump `version.json` AND the `?v=N` on the css/js links in index.html
 (same N as the minor version, e.g. 1.16 -> ?v=16).
