@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
   <!-- 1. landing -->
@@ -41,19 +41,26 @@
     </div>
   </section>
 
-  <!-- 2. camera: live preview, zoom on the right edge, tip/info above the manual panel (Lens | Shutter | ISO),
-       bottom bar Sound | Record | Flip + Photo. No in-app Back: the system Back is handled in app.js. -->
+  <!-- 2. camera: live preview, Sound + zoom on the right, tip above the manual panel (Lens | Shutter | ISO, Info in its corner),
+       Sound top right, bottom bar Photo | Video | Flip. No in-app Back: the system Back is handled in app.js. -->
   <section id="camera" class="screen" aria-label="Camera">
     <video id="preview" playsinline muted autoplay></video>
     <div class="shimmer" aria-hidden="true"><span>Tuning camera</span></div>
     <span id="focusRing" class="focus-ring" aria-hidden="true"></span>
 
-    <div id="recTime" class="rec-time" role="timer" hidden><i aria-hidden="true"></i><span id="recClock">0:00</span></div>
+    <div id="recTime" class="rec-time" role="timer" hidden><i aria-hidden="true"></i><span id="recClock">0:00</span><svg class="rt-mute" viewBox="0 0 24 24" role="img" aria-label="sound off"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9l5 6M21 9l-5 6"/></svg></div>
     <pre id="debug" class="debug" hidden></pre>
+
+    <!-- sound: top right like v1.20 (speaker on / speaker with x; off = red-tinted glass) -->
+    <button id="soundBtn" class="icon-btn sound-btn" type="button" aria-pressed="true" aria-label="Sound on - tap to mute">
+      <svg class="s-on" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+      <svg class="s-off" viewBox="0 0 24 24" style="display:none"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
+    </button>
 
     <div id="zoomCtl" class="zoom" hidden>
       <span id="zoomMax" class="zoom-l" aria-hidden="true">2x</span>
       <div class="zoom-track">
+        <span id="zoomDots" class="zoom-dots" aria-hidden="true"></span>
         <input id="zoomRange" type="range" min="1" max="2" step="0.1" value="1" aria-label="Zoom">
         <output id="zoomVal" class="zoom-v" for="zoomRange">1x</output>
       </div>
@@ -62,9 +69,6 @@
 
     <div class="dock manual">
       <div class="above">
-        <button id="infoBtn" class="icon-btn info-btn" type="button" aria-label="Show the camera tip" aria-controls="banner">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
-        </button>
         <div id="banner" class="note" role="note" hidden>
           <p>Adjust the camera settings if needed to capture your best hologram.</p>
           <button id="bannerX" class="note-x" type="button" aria-label="Close the tip"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -73,71 +77,63 @@
           <p id="warnT">Manual exposure did not apply on this phone, so the video may show stripes.</p>
           <button id="warnX" class="note-x" type="button" aria-label="Close the warning"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
+        <!-- Info lives in the panel header; it moves here when the phone has no adjustable settings (iPhone web) -->
+        <span id="infoHome" hidden></span>
       </div>
 
       <div id="manual" class="panel" hidden>
+        <button id="infoBtn" class="info-btn" type="button" aria-label="Show the camera tip (press and hold: camera details)" aria-controls="banner">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+        </button>
         <div id="lensCtl" class="ctl" role="tabpanel" aria-label="Lens">
-          <div class="ctl-head"><span>Lens</span></div>
           <div class="seg">
             <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens, 0.5 times">0.5x</button>
             <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens, 1 times">1x</button>
           </div>
         </div>
         <div id="shutterCtl" class="ctl sel" role="tabpanel" aria-label="Shutter">
-          <div class="ctl-head"><span>Shutter</span><output id="shutterVal" class="ctl-cur" for="shutterRange">1/50</output></div>
+          <div class="ctl-head"><output id="shutterVal" class="ctl-cur" for="shutterRange">1/50</output></div>
           <div class="hslider detents">
             <input id="shutterRange" type="range" min="40" max="62" step="0.1" value="50" data-default="50" aria-label="Shutter speed" aria-valuetext="1/50 second">
             <div class="marks" aria-hidden="true"><i style="--p:0">1/40</i><i style="--p:.2273">1/45</i><i class="def" style="--p:.4545">1/50</i><i style="--p:.6818">1/55</i><i style="--p:.9091">1/60</i><i style="--p:1">1/62</i></div>
           </div>
         </div>
         <div id="isoCtl" class="ctl" role="tabpanel" aria-label="ISO">
-          <div class="ctl-head"><span>ISO</span><output id="isoVal" class="ctl-cur" for="isoRange">48</output></div>
           <div class="hslider fill">
             <input id="isoRange" type="range" min="48" max="200" step="1" value="48" aria-label="ISO">
             <div class="marks ends" aria-hidden="true"><i>Darker, cleaner</i><i>Brighter</i></div>
           </div>
+          <output id="isoVal" class="sr" for="isoRange">48</output>
         </div>
         <div class="tabs" role="tablist" aria-label="Camera settings">
           <button id="lensTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="lensCtl" data-for="lensCtl" hidden><b class="tab-v" id="lensTabV">0.5x</b><span>Lens</span></button>
           <button id="shutterTab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="shutterCtl" data-for="shutterCtl" hidden><b class="tab-v" id="shutterTabV">1/50</b><span>Shutter</span></button>
           <button id="isoTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="isoCtl" data-for="isoCtl" hidden><b class="tab-v" id="isoTabV">48</b><span>ISO</span></button>
         </div>
-        <button id="resetBtn" class="reset" type="button">Reset to Recommended Settings</button>
+        <button id="resetBtn" class="reset" type="button" hidden>Reset to Recommended Settings</button>
       </div>
     </div>
 
+    <!-- bottom bar like v1.20: Photo | Video | Flip -->
     <div class="controls">
-      <div class="c-left">
-        <div class="cbtn">
-          <button id="soundBtn" class="icon-btn lg" type="button" aria-pressed="true" aria-label="Sound on - tap to mute">
-            <svg class="s-on" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-            <svg class="s-off" viewBox="0 0 24 24" style="display:none"><path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5 2.2"/><path d="M18.5 11a6.5 6.5 0 0 1-.9 3.3M5.5 11a6.5 6.5 0 0 0 10.4 5.2M12 17.5V21M4 4l16 16"/></svg>
-          </button>
-          <span class="cap" aria-hidden="true">Sound</span>
-        </div>
+      <div class="cbtn">
+        <button id="photoBtn" class="shot-btn" type="button" aria-label="Take a photo">
+          <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        </button>
+        <span class="cap" aria-hidden="true">Photo</span>
       </div>
-      <div class="c-mid">
-        <div class="cbtn">
-          <button id="recBtn" class="rec" type="button" aria-label="Record video">
-            <svg class="prog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>
-            <span></span>
-          </button>
-          <span class="cap rec-cap" aria-hidden="true">Video</span>
-        </div>
+      <div class="cbtn">
+        <button id="recBtn" class="rec" type="button" aria-label="Record video">
+          <svg class="prog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>
+          <span></span>
+        </button>
+        <span class="cap rec-cap" aria-hidden="true">Video</span>
       </div>
-      <div class="c-right">
-        <div class="cbtn">
-          <button id="flipBtn" class="icon-btn lg" type="button" aria-label="Switch camera">
-            <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
-          </button>
-          <span class="cap" aria-hidden="true">Flip</span>
-        </div>
-        <div class="cbtn">
-          <button id="photoBtn" class="shot-btn" type="button" aria-label="Take a photo">
-            <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-          </button>
-          <span class="cap" aria-hidden="true">Photo</span>
-        </div>
+      <div class="cbtn">
+        <button id="flipBtn" class="icon-btn lg" type="button" aria-label="Switch camera">
+          <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
+        </button>
+        <span class="cap" aria-hidden="true">Flip</span>
       </div>
     </div>
   </section>
@@ -216,6 +212,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=24"></script>
 </body>
 </html>

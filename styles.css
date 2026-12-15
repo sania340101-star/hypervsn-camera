@@ -270,6 +270,8 @@ h1 .grad {
 }
 .rec-time:not([hidden]) { animation: pop .28s var(--spring) both; }
 .rec-time i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.rt-mute { display: none; width: 16px; height: 16px; margin-left: 2px; }
+.rec-time.muted .rt-mute { display: block; }
 
 /* ---------- manual controls ---------- */
 /* shared range look: thin glass track, white thumb with an indigo halo; --f (0..1) is painted by app.js */
@@ -299,7 +301,7 @@ h1 .grad {
 /* zoom: slim vertical glass pill on the right edge; static max (top) / min (bottom) labels, the current value floats
    left of the thumb while zooming */
 .zoom {
-  position: absolute; right: calc(8px + var(--safe-r)); z-index: 2; top: calc(17% + var(--safe-t));
+  position: absolute; right: calc(11px + var(--safe-r)); z-index: 2; top: calc(76px + var(--safe-t));
   width: 46px; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 4px;
   border-radius: 23px; background: rgba(12, 12, 22, .42); border: 1px solid rgba(255, 255, 255, .14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 8px 24px rgba(0, 0, 0, .25);
@@ -307,9 +309,12 @@ h1 .grad {
 }
 @keyframes zoomIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 .zoom-l { font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; padding: 3px 0; }
-.zoom-track { position: relative; width: 44px; height: var(--zoom-h, 150px); }
+.zoom-track { position: relative; width: 44px; height: var(--zoom-h, 130px); }
+/* tick dots at 0.5x / 1x / 2x (positions set by app.js) */
+.zoom-dots { position: absolute; inset: 0; pointer-events: none; }
+.zoom-dots i { position: absolute; left: 50%; top: calc(13px + (100% - 26px) * (1 - var(--p))); width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, .55); }
 .zoom .zoom-track input[type="range"] {
-  position: absolute; left: 50%; top: 50%; width: var(--zoom-h, 150px); transform: translate(-50%, -50%) rotate(-90deg);
+  position: absolute; left: 50%; top: 50%; width: var(--zoom-h, 130px); transform: translate(-50%, -50%) rotate(-90deg);
 }
 .zoom input[type="range"] { --fill: #a5b4fc; }
 .zoom-v {
@@ -329,8 +334,17 @@ h1 .grad {
 .manual > * { pointer-events: auto; }
 .above { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .above > * { pointer-events: auto; }
-.info-btn { align-self: flex-end; width: 44px; height: 44px; color: #c7d2fe; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.info-btn svg { width: 24px; height: 24px; }
+.info-btn {
+  position: absolute; top: 6px; right: 6px; z-index: 1; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: transparent; color: #c7d2fe; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.info-btn svg { width: 22px; height: 22px; }
+.info-btn:active { transform: scale(.9); }
+/* no settings panel (iPhone web): Info stands alone above the bar as a glass circle */
+.above > .info-btn { position: static; align-self: flex-end; width: 44px; height: 44px; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .14); }
+.panel { position: relative; }
+#lensCtl .seg, #isoCtl .hslider { margin-right: 34px; margin-left: 34px; }
+#shutterCtl .ctl-head { min-height: 30px; align-items: center; }
 /* tip / warning: the v1.20 hint chip (glass, indigo "i" badge) with a close cross */
 .note {
   position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%; margin: 0; padding: 4px 4px 4px 32px; border-radius: 18px;
@@ -402,7 +416,9 @@ h1 .grad {
 .tab-v { font-size: 15px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
 .tab span { text-transform: uppercase; letter-spacing: .05em; }
 .tab[aria-selected="true"] { background: var(--brand-d); color: #fff; box-shadow: 0 6px 18px rgba(66, 11, 186, .45), inset 0 1px 0 rgba(255, 255, 255, .2); }
-.reset { align-self: center; min-height: 32px; margin-top: 2px; padding: 0 10px; border: 0; background: none; color: rgba(255, 255, 255, .7); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+/* shown only when a value differs from the recommended set: a quiet glass pill */
+.reset { align-self: center; min-height: 36px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--r-pill); background: rgba(255, 255, 255, .1); color: #fff; font-size: 13px; font-weight: 600; }
+.reset:active { transform: scale(.96); }
 
 .debug {
   position: absolute; left: 12px; right: 12px; top: calc(56px + var(--safe-t)); margin: 0; padding: 10px 12px; z-index: 4;
@@ -410,14 +426,16 @@ h1 .grad {
   white-space: pre-wrap; max-height: 40vh; overflow: auto; animation: rise var(--t) var(--ease-out);
 }
 
-/* bottom bar: Sound left, Record centre, Flip + Photo right; captions under each */
+/* bottom bar like v1.20: Photo | Video | Flip with captions; Sound sits top right */
 .controls {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end;
-  padding: 28px calc(14px + var(--safe-r)) calc(18px + var(--safe-b)) calc(14px + var(--safe-l));
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-evenly;
+  padding: 28px calc(12px + var(--safe-r)) calc(18px + var(--safe-b)) calc(12px + var(--safe-l));
   background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .6));
 }
-.c-left { justify-self: start; }
-.c-right { justify-self: end; display: flex; gap: 12px; align-items: end; }
+.sound-btn { position: absolute; z-index: 3; top: calc(12px + var(--safe-t)); right: calc(12px + var(--safe-r)); width: 44px; height: 44px; }
+.sound-btn svg { width: 22px; height: 22px; }
+.sound-btn.off { background: rgba(232, 76, 82, .35); border-color: rgba(255, 255, 255, .22); }
+#camera.on .sound-btn { animation: rise var(--t-slow) var(--ease-out) 80ms both; }
 #camera.on .controls > * { animation: rise var(--t-slow) var(--ease-out) both; }
 #camera.on .controls > :nth-child(1) { animation-delay: 100ms; }
 #camera.on .controls > :nth-child(2) { animation-delay: 60ms; }
@@ -426,11 +444,11 @@ h1 .grad {
 .cap { font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 .icon-btn.ghost + .cap { visibility: hidden; }
 .shot-btn {
-  width: 56px; height: 56px; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .92); color: #15151c;
+  width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; background: rgba(255, 255, 255, .92); color: #15151c;
   display: grid; place-items: center; padding: 0; box-shadow: 0 0 0 3px rgba(0, 0, 0, .18), 0 6px 18px rgba(0, 0, 0, .3);
   transition: transform .14s cubic-bezier(.2, .8, .2, 1);
 }
-.shot-btn svg { width: 26px; height: 26px; }
+.shot-btn svg { width: 28px; height: 28px; }
 .shot-btn:active { transform: scale(.88); background: #fff; }
 .shot-btn[disabled] { opacity: .35; pointer-events: none; }
 
@@ -450,24 +468,21 @@ h1 .grad {
 .rec .prog { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); transform: rotate(-90deg); pointer-events: none; }
 .rec .prog circle { fill: none; stroke: var(--rec); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; transition: stroke-dashoffset .25s linear, opacity var(--t); }
 #camera.recording .rec .prog circle { opacity: 1; }
-#camera.recording .rec-cap { color: #fca5a5; }
 
 /* while recording only the preview, the timer, Stop and zoom stay */
-#camera.recording .manual, #camera.recording .c-left, #camera.recording .c-right { opacity: 0; visibility: hidden; pointer-events: none; }
+#camera.recording .manual, #camera.recording .sound-btn, #camera.recording .controls > .cbtn:not(:nth-child(2)) { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* landscape: the panel becomes a card on the left, the record column on the right */
 @media (orientation: landscape) and (max-height: 560px) {
   #camera { --g-b: 0px; }
   .manual { left: calc(12px + var(--safe-l)); right: auto; top: calc(12px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: 262px; justify-content: flex-end; }
-  .zoom { right: calc(128px + var(--safe-r)); top: calc(12px + var(--safe-t)); --zoom-h: min(150px, calc(100vh - 110px)); }
+  .zoom { right: calc(124px + var(--safe-r)); top: calc(66px + var(--safe-t)); --zoom-h: min(130px, calc(100vh - 150px)); }
+  .sound-btn { right: calc(124px + var(--safe-r)); }
   .controls {
-    left: auto; top: 0; width: auto; grid-template-columns: auto; grid-template-rows: 1fr auto 1fr; align-items: center; justify-items: center;
-    padding: calc(10px + var(--safe-t)) calc(14px + var(--safe-r)) calc(10px + var(--safe-b)) 26px;
+    left: auto; top: 0; width: auto; flex-direction: column-reverse;
+    padding: calc(12px + var(--safe-t)) calc(18px + var(--safe-r)) calc(12px + var(--safe-b)) 30px;
     background: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .6));
   }
-  .c-right { order: 1; align-self: start; justify-self: center; flex-direction: column; align-items: center; }
-  .c-mid { order: 2; }
-  .c-left { order: 3; align-self: end; justify-self: center; }
   .rec { width: 72px; height: 72px; }
   .rec span { width: 52px; height: 52px; }
   .cap { display: none; }
@@ -531,7 +546,7 @@ h1 .grad {
 }
 
 /* ---------- result media (APP-2642) in the v1.20 card look: the card fits the free area at the shot's own aspect ratio ---------- */
-.media { container-type: size; }
+.media { container-type: size; place-items: start center; padding-top: calc(12px + var(--safe-t)); }
 .thumb {
   position: relative; --ar: .5625; aspect-ratio: var(--ar); width: min(100cqw, 100cqh * var(--ar)); overflow: hidden; border-radius: 16px;
   background: #000; box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08);

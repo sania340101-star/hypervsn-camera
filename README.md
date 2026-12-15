@@ -9,8 +9,10 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   short warning above the settings panel.
 - iPhone (all iOS browsers are WebKit): no manual exposure from the web, so the camera is locked to 25 fps (keeps the
   exposure long) and the landing page says so honestly. (The iOS App Clip is a separate native app.)
-- Camera screen (APP-2642): live preview, zoom slider on the right edge, a tip banner (once per session, Info re-opens
-  it), a translucent panel Lens | Shutter | ISO, bottom bar Sound | Record | Flip + Photo. No in-app Back button.
+- Camera screen (APP-2642, v1.20 look): live preview, Sound toggle top right (speaker; deviation from the spec's
+  bottom-left mic, CTO), zoom slider below it, a tip banner above the panel (once per session in portrait, Info in the
+  panel corner re-opens it), panel Lens | Shutter | ISO, bottom bar Photo | Video | Flip. No in-app Back button.
+  "Reset to Recommended Settings" appears only when a value differs from the recommended set.
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
     such phones get 1x (no guessing).

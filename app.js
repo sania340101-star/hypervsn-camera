@@ -167,6 +167,8 @@ function renderSound() {
   b.setAttribute('aria-label', !mic ? 'No microphone - video without sound' : on ? 'Sound on - tap to mute' : 'Sound off - tap to record sound');
   b.querySelector('.s-on').style.display = on ? '' : 'none';
   b.querySelector('.s-off').style.display = on ? 'none' : '';
+  b.classList.toggle('off', !on);   // red-tinted glass like v1.20
+  $('#recTime').classList.toggle('muted', !on);   // the timer shows a crossed speaker when the clip has no sound
 }
 function toggleSound() {
   if (!mic) { toast('No microphone access: videos are recorded without sound.'); return; }
@@ -603,9 +605,10 @@ $('#pvSeek').addEventListener('change', () => { pvSeeking = false; });
 
 // ---------- tip banner, Info, auto-exposure warning ----------
 // the tip shows at every new session; closed stays closed for the session (Retake too), Info opens it again
-let bannerOn = true, warnOn = false, warnClosed = false;
+let bannerOn = 'auto', warnOn = false, warnClosed = false;   // 'auto' = shown in portrait, in landscape only via Info
+const landscape = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
 function renderNotes() {
-  $('#banner').hidden = !bannerOn;
+  $('#banner').hidden = !(bannerOn === true || (bannerOn === 'auto' && !landscape()));
   $('#warn').hidden = !(warnOn && !warnClosed);
 }
 function setWarn(on) { if (warnOn !== on) { warnOn = on; renderNotes(); } }
@@ -621,8 +624,9 @@ $('#infoBtn').addEventListener('pointerdown', () => {
 $('#infoBtn').addEventListener('contextmenu', e => e.preventDefault());
 $('#infoBtn').addEventListener('click', () => {
   if (infoHeld) { infoHeld = false; return; }
-  bannerOn = !bannerOn; renderNotes();
+  bannerOn = $('#banner').hidden; renderNotes();
 });
+addEventListener('resize', renderNotes);
 function toggleDebug(force) {
   const d = $('#debug'); d.hidden = force != null ? !force : !d.hidden;
   if (!d.hidden) d.textContent = debugText(settings());
@@ -651,6 +655,11 @@ function renderPanel() {
   const tabs = [...document.querySelectorAll('#manual .tab')];
   const any = tabs.some(t => !t.hidden);
   $('#manual').hidden = !any;
+  // Info sits in the panel header; without a panel (iPhone web) it stands above the bottom bar
+  const info = $('#infoBtn');
+  if (any && info.parentElement !== $('#manual')) $('#manual').prepend(info);
+  else if (!any && info.parentElement !== $('.above')) $('#infoHome').after(info);
+  renderReset();
   if (!any) return;
   const cur = selTab && document.getElementById(selTab);
   selectTab(cur && !cur.hidden ? cur : tabs.find(t => !t.hidden));
@@ -678,6 +687,20 @@ const zlabel = z => `${(+z * zoomScale()).toFixed(1).replace(/\.0$/, '')}x`;
 function zoomLabels() {
   const r = $('#zoomRange');
   setOut('#zoomMax', zlabel(r.max)); setOut('#zoomMin', zlabel(r.min)); setOut('#zoomVal', zlabel(r.value));
+  // tick dots at 0.5x / 1x / 2x (lens terms) where they fall inside this camera's range
+  const lo = +r.min, hi = +r.max, dots = $('#zoomDots');
+  dots.textContent = '';
+  for (const x of [0.5, 1, 2]) {
+    const z = x / zoomScale();
+    if (z < lo - 1e-6 || z > hi + 1e-6 || hi <= lo) continue;
+    const d = document.createElement('i'); d.style.setProperty('--p', String((z - lo) / (hi - lo))); dots.append(d);
+  }
+}
+// Reset to Recommended Settings shows only when something differs from the recommended set
+function renderReset() {
+  const isoMin = +$('#isoRange').min;
+  const off = shutter !== SHUTTER_DEF || (isoSel != null && isoSel > isoMin) || (!!lensMode && lens !== 'wide');
+  const b = $('#resetBtn'); if (b.hidden === off) b.hidden = !off;
 }
 
 function setupControls(caps, canManual) {
@@ -729,9 +752,10 @@ function renderShutter() {
   setOut('#shutterVal', lbl); setOut('#shutterTabV', lbl);
   $('#shutterRange').setAttribute('aria-valuetext', `${lbl} second`);
   $('#shutterCtl').classList.toggle('is-default', shutter === SHUTTER_DEF);
+  renderReset();
   document.querySelectorAll('#shutterCtl .marks i').forEach((m, i) => m.classList.toggle('near', Math.abs(SHUTTER_STOPS[i] - shutter) < 0.5));
 }
-$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); setOut('#isoTabV', String(isoSel)); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
+$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); setOut('#isoTabV', String(isoSel)); renderReset(); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
 $('#zoomRange').addEventListener('input', e => { setZoom(+e.target.value, false); });
 
 function setZoom(z, moveSlider = true) {
@@ -818,6 +842,7 @@ function setupLens(caps) {
   renderLens();
 }
 function renderLens() {
+  renderReset();
   setOut('#lensTabV', lens === 'wide' ? '0.5x' : '1x');
   $('#lensWide').setAttribute('aria-pressed', String(lens === 'wide'));
   $('#lensStd').setAttribute('aria-pressed', String(lens !== 'wide'));
