@@ -41,9 +41,10 @@ let current = 'landing', inApp = false;
 function show(id) {
   current = id;
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
-  if ((id === 'camera' || id === 'result') && !inApp) { inApp = true; try { history.pushState({ hv: 1 }, ''); } catch (e) { /* sandboxed */ } }
+  if ((id === 'camera' || id === 'result') && !inApp) { inApp = true; rearm(); }
 }
-function rearm() { try { history.pushState({ hv: 1 }, ''); } catch (e) { /* sandboxed */ } }
+// exactly one app entry above the start page: re-arm only when Back has just consumed it
+function rearm() { try { if (!(history.state && history.state.hv)) history.pushState({ hv: 1 }, ''); } catch (e) { /* sandboxed */ } }
 addEventListener('popstate', () => {
   if (!inApp) return;
   if (dlgOpen()) { rearm(); closeDialog(); return; }
@@ -271,6 +272,11 @@ async function tuneRun(gen, t) {
     }
   }
   if (gen !== tuneGen) return;
+  // the zoom moved while this tune ran (e.g. pinch on a recording started mid-tune): the kept set follows it
+  if (keepC && caps.zoom && zoomSel != null) {
+    const z = clamp(zoomSel, caps.zoom);
+    if (z !== zoom.zoom) { keepC = withZoom(keepC, z); keepSoon(); }
+  }
   manual = isManual;
   setupControls(caps, canManual);
   renderStatus();
@@ -623,7 +629,9 @@ function toggleDebug(force) {
 function paintRanges() {
   document.querySelectorAll('#zoomRange, #shutterRange, #isoRange').forEach(r => {
     const span = (+r.max - +r.min) || 1;
-    r.style.setProperty('--f', String(Math.min(1, Math.max(0, (+r.value - +r.min) / span))));
+    const f = String(Math.min(1, Math.max(0, (+r.value - +r.min) / span)));
+    r.style.setProperty('--f', f);
+    if (r.id === 'zoomRange') r.parentElement.style.setProperty('--f', f);
     const h = r.closest('.hslider');
     if (h && h.classList.contains('ticks')) h.dataset.idx = r.value;
   });
@@ -649,13 +657,19 @@ document.addEventListener('input', e => {
   const r = e.target;
   if (!r.matches || !r.matches('#zoomRange, #shutterRange, #isoRange')) return;
   paintRanges();
-  const out = r.id === 'zoomRange' ? $('#zoomVal') : r.id === 'isoRange' ? $('#isoVal') : null;
+  const out = r.id === 'isoRange' ? $('#isoVal') : null;
   if (out) { out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump'); }
 });
 
 const caps0 = () => (track && track.getCapabilities ? track.getCapabilities() : {});
 function setOut(sel, text) { const o = $(sel); if (o && o.textContent !== text) o.textContent = text; }
-const zlabel = z => `${(+z).toFixed(1).replace(/\.0$/, '')}x`;
+// zoom labels in lens terms: on its own ultra-wide camera the camera's 1x is the user's 0.5x
+const zoomScale = () => (lensMode === 'device' && wideId && lensId === wideId ? 0.5 : 1);
+const zlabel = z => `${(+z * zoomScale()).toFixed(1).replace(/\.0$/, '')}x`;
+function zoomLabels() {
+  const r = $('#zoomRange');
+  setOut('#zoomMax', zlabel(r.max)); setOut('#zoomMin', zlabel(r.min)); setOut('#zoomVal', zlabel(r.value));
+}
 
 function setupControls(caps, canManual) {
   const showExp = canManual && (manual || tuneVariant === 'unconfirmed');   // unconfirmed: moving a slider retries
@@ -677,9 +691,9 @@ function setupControls(caps, canManual) {
     const r = $('#zoomRange'), s = settings();
     r.min = caps.zoom.min; r.max = Math.min(caps.zoom.max, Math.max(1, caps.zoom.min) * 10); r.step = caps.zoom.step || 0.1;
     r.value = String(zoomSel ?? s.zoom ?? caps.zoom.min);
-    setOut('#zoomVal', zlabel(r.value));
   }
   setupLens(caps);
+  if (zoomOk) zoomLabels();
   paintRanges();
   renderPanel();
 }
@@ -709,22 +723,39 @@ function setZoom(z, moveSlider = true) {
   r.setAttribute('aria-valuetext', `${z.toFixed(1)} times zoom`);
   if (moveSlider) { r.value = String(z); paintRanges(); }
   setOut('#zoomVal', zlabel(z));
+  zoomBubble();
   if (lensMode === 'zoom') { lens = z < 0.95 ? 'wide' : 'std'; renderLens(); }
   if (recorder) zoomLive(z); else retune(80);
 }
-// zoom while recording: only the zoom value changes inside the kept constraint set (the same call keep() makes every
-// 3 s), so the exposure stays and the recording is not interrupted
-let zoomLiveT = null;
-function zoomLive(z) {
-  if (!keepC) return;
-  const c = JSON.parse(JSON.stringify(keepC));
+// the current value shows next to the thumb while the zoom moves (slider or pinch), the ends keep their static labels
+let zoomBubbleT = null;
+function zoomBubble() {
+  $('#zoomCtl').classList.add('moving');
+  clearTimeout(zoomBubbleT);
+  zoomBubbleT = setTimeout(() => $('#zoomCtl').classList.remove('moving'), 1200);
+}
+// the kept constraint set with another zoom value (everything else as it is)
+function withZoom(c0, z) {
+  const c = JSON.parse(JSON.stringify(c0));
   c.advanced = c.advanced || [];
   const e = c.advanced.find(o => 'zoom' in o);
   if (e) e.zoom = z; else c.advanced.push({ zoom: z });
-  keepC = c;
-  clearTimeout(zoomLiveT);
-  const go = () => { if (keepBusy) zoomLiveT = setTimeout(go, 120); else keep(); };
-  zoomLiveT = setTimeout(go, 60);
+  return c;
+}
+// apply the kept set as soon as no other camera call runs
+let keepSoonT = null;
+function keepSoon() {
+  clearTimeout(keepSoonT);
+  const go = () => { if (keepBusy || tuning) keepSoonT = setTimeout(go, 120); else keep(); };
+  keepSoonT = setTimeout(go, 60);
+}
+// zoom while recording: only the zoom value changes inside the kept constraint set (the same call keep() makes every
+// 3 s), so the exposure stays and the recording is not interrupted. During a tune zoomSel is enough: the tune ends
+// by syncing its kept set with zoomSel.
+function zoomLive(z) {
+  if (!keepC || tuning) return;
+  keepC = withZoom(keepC, z);
+  keepSoon();
 }
 
 // pinch on the viewfinder = camera zoom (the page itself does not scale); works while recording too
@@ -761,6 +792,7 @@ function setupLens(caps) {
     if (lensMode === 'device' && wideId && lensId !== wideId) { lens = 'wide'; lensId = wideId; zoomSel = null; restartLens = true; }
     else lens = lensMode ? 'wide' : 'std';
   }
+  if (lensMode === 'zoom' && lens !== null) { lens = (zoomSel ?? 1) < 0.95 ? 'wide' : 'std'; }
   const has = !!lensMode;
   $('#lensTab').hidden = !has;
   if (has && !selTab) selTab = 'lensTab';   // the recommended first look: Lens open, Wide selected
@@ -800,7 +832,8 @@ function canFocus() {
 }
 let focusBusy = false;
 video.addEventListener('click', async e => {
-  if (!track || recorder || starting || tuning || focusBusy || Date.now() - pinchMoved < 400 || !canFocus()) return;
+  if (!track || recorder || starting || tuning || retuneT || focusBusy || Date.now() - pinchMoved < 400 || !canFocus()) return;
+  const gen = tuneGen;   // a slider moved after the tap starts a new tune: then the focus follow-ups are skipped
   const r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return;
   // object-fit: cover crops the frame: map the tap into the full frame
@@ -814,9 +847,10 @@ video.addEventListener('click', async e => {
   const base = keepC ? JSON.parse(JSON.stringify(keepC)) : {};
   const c = { ...base, advanced: [...(base.advanced || []), { pointsOfInterest: [{ x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) }], focusMode: fm }] };
   focusBusy = true;
-  try { await apply(track, c); } catch (err) { /* focus not taken: nothing changes */ }
+  if (gen === tuneGen && !retuneT) { try { await apply(track, c); } catch (err) { /* focus not taken: nothing changes */ } }
   focusBusy = false;
-  setTimeout(keep, 800); setTimeout(keep, 2000);   // the manual exposure set again, whatever the focus did
+  const again = () => { if (gen === tuneGen && !retuneT) keep(); };
+  setTimeout(again, 800); setTimeout(again, 2000);   // the manual exposure set again, whatever the focus did
 });
 
 // ---------- wiring ----------
@@ -854,9 +888,10 @@ $('#flipBtn').addEventListener('click', () => {
   if (starting || recorder) return;
   const svg = $('#flipBtn svg'); svg.classList.remove('turn'); void svg.offsetWidth; svg.classList.add('turn');
   facing = facing === 'environment' ? 'user' : 'environment';
-  // back to the back camera: the chosen lens again
+  // back to the back camera: the chosen lens again. The zoom value is kept: tune() clamps it to what the new camera
+  // supports (and leaves zoom out on a camera without zoom), so a custom zoom survives Flip where possible.
   lensId = facing === 'environment' && lens === 'wide' && lensMode === 'device' ? wideId : null;
-  zoomSel = facing === 'environment' && lens === 'wide' && lensMode === 'zoom' ? wideZoom : null;
+  if (facing === 'environment' && lens === 'wide' && lensMode === 'zoom' && zoomSel == null) zoomSel = wideZoom;
   startCamera();
 });
 $('#flipBtn svg').addEventListener('animationend', e => e.currentTarget.classList.remove('turn'));

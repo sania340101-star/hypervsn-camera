@@ -52,10 +52,12 @@
     <pre id="debug" class="debug" hidden></pre>
 
     <div id="zoomCtl" class="zoom" hidden>
-      <output id="zoomVal" class="zoom-v" for="zoomRange">1x</output>
+      <span id="zoomMax" class="zoom-l" aria-hidden="true">4x</span>
       <div class="zoom-track">
         <input id="zoomRange" type="range" min="1" max="4" step="0.1" value="1" aria-label="Zoom">
+        <output id="zoomVal" class="zoom-v" for="zoomRange">1x</output>
       </div>
+      <span id="zoomMin" class="zoom-l" aria-hidden="true">1x</span>
     </div>
 
     <div class="dock">

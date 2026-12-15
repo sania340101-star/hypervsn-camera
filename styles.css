@@ -293,13 +293,20 @@ h1 .grad {
   animation: zoomIn var(--t-slow) var(--ease-out) both;
 }
 @keyframes zoomIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
-.zoom-v { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; padding: 2px 0; }
+/* static end labels (max on top, min at the bottom); the current value floats left of the thumb while zooming */
+.zoom-l { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; padding: 2px 0; }
+.zoom-v {
+  position: absolute; right: calc(100% + 8px); top: calc(11px + (100% - 22px) * (1 - var(--f, 0))); transform: translateY(-50%);
+  padding: 3px 8px; border-radius: var(--r-pill); background: rgba(0, 0, 0, .6); color: #fff;
+  font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity var(--t);
+}
+.zoom.moving .zoom-v { opacity: 1; }
 .zoom-track { position: relative; width: 44px; height: var(--zoom-h, 150px); }
 .zoom .zoom-track input[type="range"] {
   position: absolute; left: 50%; top: 50%; width: var(--zoom-h, 150px); transform: translate(-50%, -50%) rotate(-90deg);
 }
 .zoom input[type="range"] { --fill: #fff; }
-.zoom-v.bump { animation: bump .22s var(--spring); }
 @keyframes bump { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
 
 /* dock: Info + tip (+ warning) above the settings panel, all above the bottom bar */
@@ -487,6 +494,8 @@ button.thumb:active .play-ico { transform: scale(.92); }
 .sheet .btn { min-height: 50px; }
 .sheet .btn svg { width: 20px; height: 20px; }
 .sheet .btn.ghost { min-height: 40px; }
+/* result actions: static gradient on Share (no light sweep), as in the mockup */
+.sheet .btn.primary::after { content: none; }
 #saveBtn .ico-done { display: none; }
 #saveBtn.done { background: #e7f7ef; border-color: #bfe8d3; color: #0b6b4a; }
 #saveBtn.done .ico-save { display: none; }
