@@ -489,6 +489,8 @@ h1 .grad {
 .seg button:active::before { transform: scale(.95); }
 .seg button[aria-pressed="true"]::before { background: rgba(74, 47, 208, .85); border-color: transparent; box-shadow: 0 3px 10px rgba(66, 11, 186, .30); }
 .seg button[aria-disabled="true"] { opacity: .38; }
+.seg.list { grid-template-columns: repeat(var(--k, 3), minmax(0, 96px)); gap: 8px; }
+.seg[hidden] { display: none; }
 /* tooltip over the unavailable 0.5x pill */
 .tip {
   position: absolute; z-index: 3; left: 6px; bottom: 54px; padding: 6px 10px; border-radius: 10px; background: rgba(12, 12, 22, .86); color: #fff;

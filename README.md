@@ -15,6 +15,10 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   Compact panel (v1.27, docs/camera-panel-compact-spec.md): fixed 112 px, name-only tabs with a sliding indicator and
   "changed" dots, value + slider per tab, Info in the tab row; "Reset to Default" above it (only when something
   differs, hidden while recording). Lens opens first; the wide pill shows the real minimum (0.6x on Samsung).
+- Several back cameras without a wide hint (Samsung Chrome: "camera2 N, facing back", zoom min 1): the Lens tab shows one
+  pill per back camera (like the v1.20 lens chip). Each camera's capabilities are remembered on the phone when opened;
+  a fixed-focus camera next to an autofocus main one is named "Wide" and becomes the recommended start. The tester
+  panel lists every back camera with focus / zoom / max size.
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":

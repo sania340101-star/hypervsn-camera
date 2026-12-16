@@ -324,7 +324,7 @@ function debugText(s) {
   return `${VERSION ? `HYPERVSN Camera ${VERSION}\n` : ''}${statusOk ? 'OK' : 'NOT APPLIED'}: ${statusText}\n` +
     `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\n` +
     `manual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n` +
-    `lens ${lens || '-'} mode ${lensMode || '-'} wide ${wideId ? 'cam' : lensMode === 'zoom' ? wideZoom + 'x' : 'none'} zoom min ${caps.zoom ? caps.zoom.min : '-'}  back cams: ${backCams.map(d => d.label || '?').join(' | ') || '-'}\n` +
+    `lens ${lens || '-'} mode ${lensMode || '-'} wide ${wideId ? 'cam' : lensMode === 'zoom' ? wideZoom + 'x' : 'none'} zoom min ${caps.zoom ? caps.zoom.min : '-'}  back cams:\n${backCams.map(d => { const c = camCaps[d.deviceId]; return `  ${d.label || '?'}${d.deviceId === curCam() ? ' *' : ''}${d.deviceId === stdId ? ' main' : ''} ${c ? `focus ${c.ff === true ? 'fixed' : c.ff === false ? 'AF' : '?'}${c.fd ? ` ${c.fd[0]}-${c.fd[1]}` : ''} zoom ${c.z ? c.z.join('-') : '-'} max ${c.res ? c.res.join('x') : '-'}` : '(not opened yet)'}`; }).join('\n') || '  -'}\n` +
     `storage free ~${freeBytes == null ? '?' : Math.round(freeBytes / 1e6) + ' MB'}\n${navigator.userAgent}`;
 }
 
@@ -791,7 +791,7 @@ function zoomLabels() {
 function renderReset() {
   const isoMin = +$('#isoRange').min;
   const ch = {
-    lensTab: !!lensMode && lens !== 'wide',
+    lensTab: lensMode === 'list' ? !!stdId && curCam() !== (listWide() || stdId) : !!lensMode && lens !== 'wide',
     shutterTab: shutter !== SHUTTER_DEF,
     isoTab: isoSel != null && isoSel > isoMin,
   };
@@ -926,6 +926,55 @@ const wideLabel = () => (lensMode === 'zoom' ? `${(+wideZoom).toFixed(1).replace
 // Wide = the same camera zoomed below 1x when it allows it, else a back camera the browser labels "ultra wide".
 // Android Chrome usually labels cameras only "camera2 N, facing back": without a zoom below 1x or such a label the
 // phone gets 1x only and the Lens tab is hidden (no guessing which unlabelled camera is the wide one).
+// Several back cameras without a hint which one is wide (Samsung Chrome: "camera2 N, facing back", zoom min 1):
+// lensMode 'list' offers one pill per back camera, like the v1.20 lens chip did. Each camera's capabilities are
+// remembered on this phone when it is opened; a fixed-focus camera next to an autofocus main camera is the ultra-wide
+// (ultra-wides are usually fixed focus) and is then called "Wide" (and becomes the recommended lens).
+const CAMS_KEY = 'hvCamCaps';
+let camCaps = {};
+try { camCaps = JSON.parse(localStorage.getItem(CAMS_KEY) || '{}') || {}; } catch (e) { camCaps = {}; }
+let listSel = null;   // the chosen back camera in list mode (null = the browser's main back camera)
+const curCam = () => settings().deviceId || '';
+function rememberCam(caps) {
+  const id = curCam(); if (!id || facing !== 'environment') return;
+  const fm = caps.focusMode || [], fd = caps.focusDistance;
+  const af = fm.some(m => m === 'continuous' || m === 'single-shot' || m === 'manual');
+  camCaps[id] = {
+    ff: fm.length ? !af : fd ? fd.min === fd.max : null,   // fixed focus: true / false / unknown
+    fd: fd ? [fd.min, fd.max] : null, z: caps.zoom ? [caps.zoom.min, caps.zoom.max] : null,
+    res: caps.width && caps.height ? [caps.width.max, caps.height.max] : null,
+  };
+  try { localStorage.setItem(CAMS_KEY, JSON.stringify(camCaps)); } catch (e) { /* private mode: this session only */ }
+}
+function listWide() {
+  const main = stdId && camCaps[stdId];
+  if (!main || main.ff !== false) return null;
+  const ff = backCams.filter(d => d.deviceId !== stdId && camCaps[d.deviceId] && camCaps[d.deviceId].ff === true);
+  return ff.length === 1 ? ff[0].deviceId : null;
+}
+const camName = (d, i) => (d.deviceId === stdId ? '1x' : d.deviceId === listWide() ? 'Wide' : `Cam ${i + 1}`);
+function renderLensList() {
+  const box = $('#lensList'), cur = curCam();
+  box.style.setProperty('--k', String(backCams.length));
+  box.textContent = '';
+  backCams.forEach((d, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.cam = d.deviceId;
+    const name = camName(d, i);
+    b.setAttribute('aria-pressed', String(d.deviceId === cur));
+    b.setAttribute('aria-label', name === '1x' ? 'Main camera' : name === 'Wide' ? 'Wide camera' : `Back camera ${i + 1}`);
+    const sp = document.createElement('span'); sp.textContent = name; b.append(sp);
+    box.append(b);
+  });
+}
+$('#lensList').addEventListener('click', e => { const b = e.target.closest('button[data-cam]'); if (b) selectCam(b.dataset.cam); });
+function selectCam(id) {
+  if (starting || recorder || id === curCam()) return;
+  listSel = id === stdId ? null : id;
+  lensId = listSel; zoomSel = null;   // zoom ranges differ per camera
+  startCamera();
+}
+
 async function findLenses() {
   try {
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
@@ -936,9 +985,15 @@ async function findLenses() {
 }
 function setupLens(caps) {
   if (facing !== 'environment') { $('#lensTab').hidden = true; return; }
-  if (lensMode !== 'device' && caps.zoom && caps.zoom.min < 0.95) { lensMode = 'zoom'; wideZoom = wideOf(caps); }
-  else if (lensMode !== 'zoom' && wideId) lensMode = 'device';
-  if (lens === null) {
+  rememberCam(caps);
+  if (lensMode !== 'device' && lensMode !== 'list' && caps.zoom && caps.zoom.min < 0.95) { lensMode = 'zoom'; wideZoom = wideOf(caps); }
+  else if (lensMode !== 'zoom' && lensMode !== 'list' && wideId) lensMode = 'device';
+  else if (!lensMode && backCams.length >= 2) lensMode = 'list';
+  if (lensMode === 'list') {
+    const w = listWide(), cur = curCam();
+    if (lens === null && w && cur !== w) { lens = 'wide'; listSel = lensId = w; zoomSel = null; restartLens = true; }
+    else lens = w && cur === w ? 'wide' : 'std';
+  } else if (lens === null) {
     if (lensMode === 'device' && wideId && lensId !== wideId) { lens = 'wide'; lensId = wideId; zoomSel = null; restartLens = true; }
     else lens = lensMode ? 'wide' : 'std';
   }
@@ -954,6 +1009,9 @@ function setupLens(caps) {
 }
 function renderLens() {
   renderReset();
+  const list = lensMode === 'list';
+  $('#lensPair').hidden = list; $('#lensList').hidden = !list;
+  if (list) renderLensList();
   const wl = wideLabel();
   setOut('#lensWideL', wl);
   $('#lensWide').setAttribute('aria-label', `Wide lens, ${wl.replace('x', '')} times`);
@@ -985,7 +1043,11 @@ $('#resetBtn').addEventListener('click', () => {
   shutter = SHUTTER_DEF; isoSel = null;
   $('#shutterRange').value = String(SHUTTER_DEF); renderShutter();
   const want = lensMode ? 'wide' : 'std';
-  if (lensMode === 'device' && want !== lens) { lens = want; renderLens(); lensId = wideId; zoomSel = null; startCamera(); }
+  if (lensMode === 'list') {
+    const target = listWide() || stdId;
+    if (target && curCam() !== target) { listSel = lensId = target === stdId ? null : target; zoomSel = null; startCamera(); }
+    else { zoomSel = null; tune(); }
+  } else if (lensMode === 'device' && want !== lens) { lens = want; renderLens(); lensId = wideId; zoomSel = null; startCamera(); }
   else { if (lensMode === 'zoom') { lens = want; renderLens(); zoomSel = wideZoom; } else zoomSel = null; tune(); }
   paintRanges();
   buzz(10);   // no toast: the dots and Reset fade, the values are back
@@ -1078,7 +1140,7 @@ $('#flipBtn').addEventListener('click', () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   // back to the back camera: the chosen lens again. The zoom value is kept: tune() clamps it to what the new camera
   // supports (and leaves zoom out on a camera without zoom), so a custom zoom survives Flip where possible.
-  lensId = facing === 'environment' && lens === 'wide' && lensMode === 'device' ? wideId : null;
+  lensId = facing !== 'environment' ? null : lensMode === 'list' ? listSel : lens === 'wide' && lensMode === 'device' ? wideId : null;
   if (facing === 'environment' && lens === 'wide' && lensMode === 'zoom' && zoomSel == null) zoomSel = wideZoom;
   startCamera();
 });
