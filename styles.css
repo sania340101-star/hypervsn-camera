@@ -241,6 +241,18 @@ h1 .grad {
 #camera.live .shimmer { opacity: 0; }
 #camera.live .shimmer::before, #camera.live .shimmer span { animation: none; }
 
+/* lens switch: frozen last frame + dark veil + spinner (until the new camera's first frame) */
+.switching { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none; animation: fadeIn .12s var(--ease-out); }
+.freeze { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.freeze.mirror { transform: scaleX(-1); }
+.switching::before { content: ""; position: absolute; inset: 0; background: rgba(5, 5, 12, .5); }
+.switching-in {
+  position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: var(--r-pill);
+  background: rgba(20, 20, 30, .7); border: 1px solid rgba(255, 255, 255, .2); color: #fff; font-weight: 600; font-size: 14px;
+  margin-bottom: 120px;
+}
+.sw-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .3); border-top-color: #fff; animation: spin .7s linear infinite; }
+
 /* tap-to-focus mark: the v1.20 corner-bracket white */
 .focus-ring {
   position: absolute; left: 0; top: 0; width: 72px; height: 72px; margin: -36px 0 0 -36px; border: 2px solid #fff; border-radius: 14px;

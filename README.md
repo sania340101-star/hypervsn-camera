@@ -22,7 +22,8 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   (Samsung ultra-wide 0.05-0.79 m vs main 0.10-4.79 m); "Tele" = clearly farther nearest focus; else "Lens N". The
   default camera (facingMode environment) is not assumed to be the main one (on a Samsung it was the ultra-wide).
   Pills in focal order; the ultra-wide is the recommended start only when identified. A pill tap is shown at once
-  (spinner) and queued while the camera starts; a busy camera is retried (3x, growing pause). The tester panel has a
+  (spinner on the pill + the last frame frozen under a dark veil with "Switching lens..." until the new camera's first
+  frame) and queued while the camera starts; a busy camera is retried (3x, growing pause). The tester panel has a
   lens event log (taps, switch, getUserMedia request/result, retries, tune) and lists every back camera with focus /
   zoom / max size.
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).

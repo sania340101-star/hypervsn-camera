@@ -138,6 +138,29 @@ async function gum(c) {
   }
 }
 let camRetry = 0;
+// a lens switch takes ~0.8 s on a phone: freeze the last frame under a dark veil with a spinner at once, until the new
+// camera's first frame (or 6 s at most, or an error)
+let switchT = null;
+function beginSwitch() {
+  const sw = $('#switching'), cv = $('#freeze');
+  try {
+    if (video.videoWidth) { cv.width = video.videoWidth; cv.height = video.videoHeight; cv.getContext('2d').drawImage(video, 0, 0); }
+    cv.classList.toggle('mirror', facing === 'user');
+  } catch (e) { /* no frame: the veil alone */ }
+  if (sw.hidden) logL('overlay on');
+  sw.hidden = false;
+  clearTimeout(switchT); switchT = setTimeout(endSwitch, 6000);
+}
+function endSwitch() {
+  clearTimeout(switchT);
+  const sw = $('#switching'); if (sw.hidden) return;
+  sw.hidden = true; logL('overlay off (first frame)');
+}
+function endSwitchOnFirstFrame() {
+  if ($('#switching').hidden) return;
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => endSwitch());
+  else video.addEventListener('playing', endSwitch, { once: true });
+}
 function startCamera() {
   if (starting) return starting;
   $('#flipBtn').disabled = true;
@@ -145,7 +168,6 @@ function startCamera() {
     const hadStream = !!stream;
     stopCamera();
     logL(`start ${facing === 'user' ? 'front' : 'back'} lensId ${short(lensId)}${hadStream ? ' (after stop)' : ''}`);
-    if (hadStream && IS_ANDROID) await sleep(250);   // let the old camera close before opening the next one
     if (!window.isSecureContext) return blocked('insecure');
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return blocked('nosupport');
     // a back camera labelled "ultra wide" (iPhone, some browsers) is known before opening: start on it directly
@@ -173,6 +195,7 @@ function startCamera() {
     track.addEventListener('unmute', () => setTimeout(keep, 300));   // the camera came back from an interruption
     video.srcObject = stream;
     video.classList.toggle('mirror', facing === 'user');
+    endSwitchOnFirstFrame();
     show('camera');   // before play(): Safari may not settle play() on a hidden element
     renderNotes();
     video.play().catch(() => { /* muted inline video: plays on its own */ });
@@ -402,6 +425,7 @@ function blockedText(title, text, steps) {
 }
 let blockReason = '', blockKind = '';
 function blocked(reason) {
+  endSwitch();
   stopCamera();
   blockReason = reason; blockKind = '';
   if (reason === 'NotAllowedError' || reason === 'SecurityError') {
@@ -1101,6 +1125,7 @@ function selectCam(id) {
   lens = id === listWide() ? 'wide' : 'std';
   pendingCam = id; camRetry = 0;
   renderLensList();
+  beginSwitch();
   buzz(6);
   if (starting) restartLens = true; else startCamera();
 }
@@ -1153,7 +1178,7 @@ function selectLens(v) {
   if (recorder || !lensMode || v === lens) return;
   lens = v; renderLens();
   if (lensMode === 'zoom') setZoom(v === 'wide' ? wideZoom : 1);
-  else { lensId = v === 'wide' ? wideId : stdId; zoomSel = null; if (starting) restartLens = true; else startCamera(); }   // queued while starting
+  else { lensId = v === 'wide' ? wideId : stdId; zoomSel = null; beginSwitch(); if (starting) restartLens = true; else startCamera(); }   // queued while starting
 }
 $('#lensWide').addEventListener('click', () => {
   if ($('#lensWide').getAttribute('aria-disabled') === 'true') { showLensTip(); return; }
@@ -1176,7 +1201,7 @@ $('#resetBtn').addEventListener('click', () => {
   const want = lensMode ? 'wide' : 'std';
   if (lensMode === 'list') {
     const target = listWide() || stdId;
-    if (target && curCam() !== target) { listSel = lensId = target === stdId ? null : target; zoomSel = null; startCamera(); }
+    if (target && curCam() !== target) { listSel = lensId = target === stdId ? null : target; zoomSel = null; beginSwitch(); startCamera(); }
     else { zoomSel = null; tune(); }
   } else if (lensMode === 'device' && want !== lens) { lens = want; renderLens(); lensId = wideId; zoomSel = null; startCamera(); }
   else { if (lensMode === 'zoom') { lens = want; renderLens(); zoomSel = wideZoom; } else zoomSel = null; tune(); }
