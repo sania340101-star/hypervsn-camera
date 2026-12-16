@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=27">
+  <link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
   <!-- 1. landing -->
@@ -76,28 +76,30 @@
           <p id="warnT">Manual exposure did not apply on this phone, so the video may show stripes.</p>
           <button id="warnX" class="note-x" type="button" aria-label="Close the warning"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
-        <!-- meta row directly above the panel: Reset (only when changed) + Info; stays put when the tip closes -->
+        <!-- meta row directly above the panel: Reset to Default (only when changed); Info sits in the tab row -->
         <div class="meta">
-          <button id="resetBtn" class="reset" type="button" aria-label="Reset to recommended settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg><span>Reset</span>
-          </button>
-          <button id="infoBtn" class="info-btn" type="button" aria-label="Show the camera tip (press and hold: camera details)" aria-controls="banner" aria-expanded="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+          <button id="resetBtn" class="reset" type="button" aria-label="Reset to default settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg><span>Reset to Default</span>
           </button>
         </div>
       </div>
 
       <!-- compact panel (112 px): tabs Lens | Shutter | ISO on top, the selected control below -->
       <div id="manual" class="panel" hidden>
+        <div class="tabrow">
         <div class="tabs" role="tablist" aria-label="Camera settings">
           <i class="tabs-ind" aria-hidden="true"></i>
           <button id="lensTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="lensCtl" data-for="lensCtl" tabindex="-1" hidden><span class="tab-l">Lens</span><i class="dot" aria-hidden="true"></i><span class="sr chg"></span></button>
           <button id="shutterTab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="shutterCtl" data-for="shutterCtl" tabindex="0" hidden><span class="tab-l">Shutter</span><i class="dot" aria-hidden="true"></i><span class="sr chg"></span></button>
           <button id="isoTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="isoCtl" data-for="isoCtl" tabindex="-1" hidden><span class="tab-l">ISO</span><i class="dot" aria-hidden="true"></i><span class="sr chg"></span></button>
         </div>
+        <button id="infoBtn" class="info-btn" type="button" aria-label="Show the camera tip (press and hold: camera details)" aria-controls="banner" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+          </button>
+        </div>
         <div id="lensCtl" class="ctl" role="tabpanel" aria-labelledby="lensTab">
           <div class="seg" role="group" aria-label="Lens">
-            <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens, 0.5 times" aria-describedby="lensNa"><span>0.5x</span></button>
+            <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens" aria-describedby="lensNa"><span id="lensWideL">0.5x</span></button>
             <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens, 1 times"><span>1x</span></button>
           </div>
           <span id="lensNa" class="sr"></span>
@@ -123,7 +125,7 @@
     <!-- bottom bar like v1.20: Photo | Video | Flip -->
     <div class="controls">
       <div class="cbtn">
-        <button id="photoBtn" class="shot-btn" type="button" aria-label="Take a photo">
+        <button id="photoBtn" class="icon-btn lg" type="button" aria-label="Take a photo">
           <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
         </button>
         <span class="cap" aria-hidden="true">Photo</span>
@@ -222,6 +224,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=27"></script>
+  <script type="module" src="app.js?v=28"></script>
 </body>
 </html>

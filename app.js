@@ -233,7 +233,7 @@ async function tuneRun(gen, t) {
   tuneVariant = '';
   // the first back-camera start on a phone whose camera zooms below 1x: the recommended Wide lens is that zoom
   if (lens === null && facing === 'environment' && caps.zoom && caps.zoom.min < 0.95) {
-    lens = 'wide'; lensMode = 'zoom'; wideZoom = Math.max(caps.zoom.min, 0.5); zoomSel = wideZoom;
+    lens = 'wide'; lensMode = 'zoom'; wideZoom = wideOf(caps); zoomSel = wideZoom;
   }
   // zoom rides along in every constraint set (a call without it would reset the zoom, and vice versa)
   const zoom = caps.zoom && zoomSel != null ? { zoom: clamp(zoomSel, zoomLimits(caps)) } : {};
@@ -324,7 +324,7 @@ function debugText(s) {
   return `${VERSION ? `HYPERVSN Camera ${VERSION}\n` : ''}${statusOk ? 'OK' : 'NOT APPLIED'}: ${statusText}\n` +
     `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\n` +
     `manual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n` +
-    `lens ${lens || '-'} mode ${lensMode || '-'} wide ${wideId ? 'cam' : lensMode === 'zoom' ? wideZoom + 'x' : 'none'}  back cams: ${backCams.map(d => d.label || '?').join(' | ') || '-'}\n` +
+    `lens ${lens || '-'} mode ${lensMode || '-'} wide ${wideId ? 'cam' : lensMode === 'zoom' ? wideZoom + 'x' : 'none'} zoom min ${caps.zoom ? caps.zoom.min : '-'}  back cams: ${backCams.map(d => d.label || '?').join(' | ') || '-'}\n` +
     `storage free ~${freeBytes == null ? '?' : Math.round(freeBytes / 1e6) + ' MB'}\n${navigator.userAgent}`;
 }
 
@@ -457,12 +457,14 @@ function startRec() {
   const opts = { videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: AUDIO_BPS };
   if (mime) opts.mimeType = mime;
   let rec;
-  try { rec = new MediaRecorder(stream, opts); }   // the stream carries the mic track when there is one; mute = track disabled (silent audio)
-  catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { toast('Video could not start.'); return; } }
+  const src = recordStream();   // front camera: a mirrored copy of the picture (+ the same mic track)
+  try { rec = new MediaRecorder(src, opts); }   // the stream carries the mic track when there is one; mute = track disabled (silent audio)
+  catch (e) { try { rec = new MediaRecorder(src); } catch (e2) { if (mirrorStop) mirrorStop(); toast('Video could not start.'); return; } }
   recorder = rec; chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   // also runs when the recording ends by itself (camera taken by a call, track ended)
   rec.onstop = () => {
+    if (mirrorStop) mirrorStop();
     if (!recDur) recDur = (Date.now() - recT0) / 1000;
     recUiOff();
     if (recorder === rec) recorder = null;
@@ -495,6 +497,25 @@ function startRec() {
   }, 200);
 }
 
+// The front-camera preview is mirrored by CSS, the camera track itself is not: for the front camera the recorder gets a
+// canvas copy drawn mirrored on every new camera frame (30 fps), with the same mic track (mute keeps working). The
+// exposure logic keeps working on the real camera track. Back camera: the track as is.
+let mirrorStop = null;
+function recordStream() {
+  const c = document.createElement('canvas');
+  if (facing !== 'user' || !video.videoWidth || !c.captureStream) return stream;
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  const g = c.getContext('2d');
+  g.setTransform(-1, 0, 0, 1, c.width, 0);
+  const out = c.captureStream(FPS);
+  let on = true;
+  const next = () => { if (on) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw); else requestAnimationFrame(draw); } };
+  const draw = () => { if (!on) return; g.drawImage(video, 0, 0, c.width, c.height); next(); };
+  draw();
+  mirrorStop = () => { on = false; out.getTracks().forEach(t => t.stop()); mirrorStop = null; };
+  return new MediaStream([...out.getVideoTracks(), ...stream.getAudioTracks()]);
+}
+
 function recUiOff() {
   clearInterval(recTimer); recTimer = null;
   $('#camera').classList.remove('recording');
@@ -517,7 +538,9 @@ function takePhoto() {
   // a frame from the live video keeps the tuned exposure (ImageCapture.takePhoto resets it on some phones)
   const c = document.createElement('canvas');
   c.width = video.videoWidth; c.height = video.videoHeight;
-  c.getContext('2d').drawImage(video, 0, 0);
+  const g = c.getContext('2d');
+  if (facing === 'user') g.setTransform(-1, 0, 0, 1, c.width, 0);   // front camera: saved mirrored, exactly as previewed
+  g.drawImage(video, 0, 0);
   const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
   c.toBlob(b => { if (b) finish(b, 'photo', 0, c.width / c.height); else toast('Photo failed, please try again.'); }, 'image/jpeg', 0.92);
 }
@@ -715,6 +738,8 @@ function selectTab(tab, focus = false) {
 function renderPanel() {
   const vis = visTabs();
   $('#manual').hidden = !vis.length;
+  const info = $('#infoBtn'), home = vis.length ? $('#manual .tabrow') : $('.meta');
+  if (info.parentElement !== home) home.append(info);
   renderReset();
   if (!vis.length) return;
   const cur = selTab && document.getElementById(selTab);
@@ -777,6 +802,7 @@ function renderReset() {
   const off = Object.entries(ch).some(([id, on]) => on && !document.getElementById(id).hidden);
   const b = $('#resetBtn');
   b.classList.toggle('on', off); b.setAttribute('aria-hidden', String(!off)); b.tabIndex = off ? 0 : -1;
+  const meta = $('.meta'); meta.classList.toggle('empty', !off && !meta.querySelector('#infoBtn'));
 }
 
 function setupControls(caps, canManual) {
@@ -893,7 +919,10 @@ $('#camera').addEventListener('touchmove', e => {
 }, { passive: true });
 $('#camera').addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; }, { passive: true });
 
-// ---------- lens: Wide 0.5x / Standard 1x ----------
+// ---------- lens: Wide (the phone's real minimum: 0.5x, 0.6x on Samsung...) / Standard 1x ----------
+// zoom-based wide = the camera's minimum zoom rounded up to 0.1 (never below the camera's own minimum)
+const wideOf = caps => Math.max(0.5, Math.ceil(caps.zoom.min * 10 - 1e-6) / 10);
+const wideLabel = () => (lensMode === 'zoom' ? `${(+wideZoom).toFixed(1).replace(/\.0$/, '')}x` : '0.5x');
 // Wide = the same camera zoomed below 1x when it allows it, else a back camera the browser labels "ultra wide".
 // Android Chrome usually labels cameras only "camera2 N, facing back": without a zoom below 1x or such a label the
 // phone gets 1x only and the Lens tab is hidden (no guessing which unlabelled camera is the wide one).
@@ -907,7 +936,7 @@ async function findLenses() {
 }
 function setupLens(caps) {
   if (facing !== 'environment') { $('#lensTab').hidden = true; return; }
-  if (lensMode !== 'device' && caps.zoom && caps.zoom.min < 0.95) { lensMode = 'zoom'; wideZoom = Math.max(caps.zoom.min, 0.5); }
+  if (lensMode !== 'device' && caps.zoom && caps.zoom.min < 0.95) { lensMode = 'zoom'; wideZoom = wideOf(caps); }
   else if (lensMode !== 'zoom' && wideId) lensMode = 'device';
   if (lens === null) {
     if (lensMode === 'device' && wideId && lensId !== wideId) { lens = 'wide'; lensId = wideId; zoomSel = null; restartLens = true; }
@@ -920,11 +949,14 @@ function setupLens(caps) {
   // unavailable 0.5x: aria-disabled (still tappable: a tap explains it), not disabled
   $('#lensWide').setAttribute('aria-disabled', String(!has));
   $('#lensNa').textContent = has ? '' : 'Not available on this phone';
-  if (!selTab) selTab = has ? 'lensTab' : 'shutterTab';   // recommended first look: Lens (Wide) when there is one
+  if (!selTab) selTab = 'lensTab';   // Lens is the default open tab on the back camera
   renderLens();
 }
 function renderLens() {
   renderReset();
+  const wl = wideLabel();
+  setOut('#lensWideL', wl);
+  $('#lensWide').setAttribute('aria-label', `Wide lens, ${wl.replace('x', '')} times`);
   $('#lensWide').setAttribute('aria-pressed', String(lens === 'wide'));
   $('#lensStd').setAttribute('aria-pressed', String(lens !== 'wide'));
 }
