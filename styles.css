@@ -602,6 +602,22 @@ button.thumb:active .play-ico { transform: scale(.9); }
 .dlg-row { display: flex; flex-direction: column; gap: 10px; }
 
 /* ---------- blocked ---------- */
+/* "How?" steps where the camera is blocked: big readable numbered list in a white card */
+.how { width: 100%; max-width: 380px; text-align: left; }
+.how summary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: var(--r-pill); cursor: pointer;
+  background: var(--ac-soft); color: #3730a3; font-weight: 700; font-size: 16px; list-style: none; border: 1px solid #dfe2ff;
+}
+.how summary::-webkit-details-marker { display: none; }
+.how summary::after { content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--t); }
+.how[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.how { display: flex; flex-direction: column; align-items: center; }
+.how ol {
+  margin: 10px 0 0; padding: 14px 18px 14px 40px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow); font-size: 17px; line-height: 1.45; color: var(--text); align-self: stretch;
+}
+.how li + li { margin-top: 8px; }
+.how li::marker { font-weight: 800; color: var(--ac); }
 .blocked-ico {
   width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ac);
   box-shadow: var(--shadow), 0 0 0 8px rgba(79, 70, 229, .08);

@@ -335,38 +335,82 @@ async function checkCameras() {
   } catch (e) { /* keep the button */ }
 }
 
-let blockReason = '';
+// Camera refused (NotAllowedError): tell the user exactly where the block is. The Permissions API tells the site-level
+// state: 'denied' = the browser remembered a "Block" for this site (Android settings can still say Allowed for the
+// browser - seen on a Samsung in a Chrome Custom Tab); 'prompt' = no decision yet, Try again makes the browser ask;
+// 'granted' (or no API) = the block is at the phone level (Android Settings - Apps - Chrome - Permissions).
+const BROWSER = /SamsungBrowser/.test(navigator.userAgent) ? 'Samsung Internet' : /Chrome|CriOS/.test(navigator.userAgent) ? 'Chrome' : 'your browser';
+const ARROW = ' → ';
+async function permState(name) {
+  try { return (await navigator.permissions.query({ name })).state; } catch (e) { return ''; }   // '' = cannot tell
+}
+function blockedText(title, text, steps) {
+  $('#blockedT').textContent = title;
+  $('#blockedP').textContent = text;
+  const how = $('#how'), ol = $('#howList');
+  ol.textContent = '';
+  (steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.append(li); });
+  how.hidden = !(steps && steps.length);
+  how.open = false;
+}
+let blockReason = '', blockKind = '';
 function blocked(reason) {
   stopCamera();
-  blockReason = reason;
-  const t = $('#blockedT'), p = $('#blockedP');
+  blockReason = reason; blockKind = '';
   if (reason === 'NotAllowedError' || reason === 'SecurityError') {
-    t.textContent = 'Camera access is off';
-    p.textContent = IN_APP
-      ? 'This app blocks the camera. Open the page in Chrome or Safari (menu - Open in browser).'
-      : IS_ANDROID
-        ? 'This page needs the camera (and the microphone for sound). Allow it for your browser: Android Settings - Apps - Chrome (or your browser) - Permissions - Camera - Allow. Then come back here.'
-        : 'This page needs the camera. Tap the lock icon next to the address, set Camera to Allow, then reload the page.';
+    if (IN_APP) blockedText('Camera access is off', 'This app blocks the camera. Open the page in Chrome or Safari (menu - Open in browser).');
+    else {
+      blockedText('Camera access is off', 'Checking where the camera is blocked...');
+      explainBlock();
+    }
   } else if (reason === 'insecure') {
-    t.textContent = 'Secure link needed';
-    p.textContent = 'The camera only works on an https:// address. Scan the QR code again.';
+    blockedText('Secure link needed', 'The camera only works on an https:// address. Scan the QR code again.');
   } else if (reason === 'nosupport') {
-    t.textContent = 'Camera not available';
-    p.textContent = 'This browser cannot use the camera. Open the page in Chrome or Safari.';
+    blockedText('Camera not available', 'This browser cannot use the camera. Open the page in Chrome or Safari.');
   } else {
-    t.textContent = 'Camera not available';
-    p.textContent = 'The camera could not start. Close other apps that use it, then try again.';
+    blockedText('Camera not available', 'The camera could not start. Close other apps that use it, then try again.');
   }
   show('blocked');
 }
-// back from the system settings: if the camera is allowed now, start it without another tap
-async function recheckPermission() {
-  if (current !== 'blocked' || starting || !/NotAllowed|Security/.test(blockReason)) return;
-  try {
-    const st = await navigator.permissions.query({ name: 'camera' });
-    if (st.state === 'granted') startCamera();
-  } catch (e) { /* no Permissions API for the camera: the user taps Try again */ }
+async function explainBlock() {
+  const cam = await permState('camera'), micSt = await permState('microphone');
+  if (current !== 'blocked' || !/NotAllowed|Security/.test(blockReason)) return;
+  const site = location.hostname || 'this site';
+  if (cam === 'denied') {
+    blockKind = 'site';
+    blockedText(`${BROWSER === 'your browser' ? 'The browser' : BROWSER} blocked the camera for this site`,
+      `${BROWSER === 'your browser' ? 'The browser' : BROWSER} remembered "Block" for ${site}${micSt === 'denied' ? ' (camera and microphone)' : ''}. Allow it for this site, then tap Try again.`,
+      [`If you see an X at the top: tap ⋮ (top right)${ARROW}Open in ${BROWSER === 'your browser' ? 'the browser' : BROWSER}.`,
+        'Tap the icon left of the address.',
+        'Tap Permissions (or Site settings).',
+        `Camera and Microphone${ARROW}Allow (or Reset permissions).`,
+        'Come back and tap Try again.']);
+  } else if (cam === 'prompt') {
+    blockKind = 'prompt';
+    blockedText('Allow the camera', `Tap Try again, then tap Allow when ${BROWSER === 'your browser' ? 'the browser' : BROWSER} asks for the camera and microphone.`,
+      ['Tap Try again.', `${BROWSER === 'your browser' ? 'The browser' : BROWSER} asks to use your camera and microphone.`, 'Tap Allow.']);
+  } else if (IS_ANDROID) {
+    blockKind = 'phone';
+    blockedText('Camera access is off', `Your phone blocks the camera for ${BROWSER}. Allow it in Android Settings, then come back here.`,
+      ['Open Android Settings.', `Apps${ARROW}${BROWSER === 'your browser' ? 'your browser' : BROWSER}.`, `Permissions${ARROW}Camera${ARROW}Allow (and Microphone for sound).`, 'Come back here - the camera starts by itself, or tap Try again.']);
+  } else {
+    blockKind = 'other';
+    blockedText('Camera access is off', 'This page needs the camera. Tap the lock icon next to the address, set Camera to Allow, then reload the page.');
+  }
 }
+// back from the settings (visibilitychange / focus): if the camera is allowed now, start it without another tap;
+// otherwise refresh the explanation (the state may have changed meanwhile)
+let recheckAt = 0;
+async function recheckPermission() {
+  if (current !== 'blocked' || starting || !/NotAllowed|Security/.test(blockReason) || IN_APP) return;
+  if (Date.now() - recheckAt < 1200) return;   // focus + visibilitychange arrive together
+  recheckAt = Date.now();
+  const cam = await permState('camera');
+  if (current !== 'blocked' || starting) return;
+  if (cam === 'granted') startCamera();   // a phone-level block still in place just shows this screen again
+  else explainBlock();
+}
+addEventListener('focus', recheckPermission);
 
 // keep the screen awake while filming
 async function holdWake() {

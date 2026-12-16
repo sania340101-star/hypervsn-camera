@@ -37,6 +37,11 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
 - System Back: on the camera = back to the start screen; during a recording = own dialog (keep recording / stop and
   keep the video); on an unsaved result = asks before discarding; in the player = closes it. Leaving the page while
   recording stops and keeps the clip.
+- Camera refused: the blocked screen asks the Permissions API where the block is - the browser remembered "Block" for
+  this site (steps: menu - Open in Chrome if in a Custom Tab, site icon - Permissions - Allow / Reset), not asked yet
+  (Try again makes the browser ask), or the phone blocks the browser (Android Settings - Apps - Chrome - Permissions).
+  "How?" shows numbered steps; coming back (visibilitychange / focus) starts the camera when it is allowed now.
+  In-app browsers keep their "open in Chrome or Safari" text.
 - Nothing is uploaded. Media stays in the browser as blobs until saved or shared.
 
 ## Files

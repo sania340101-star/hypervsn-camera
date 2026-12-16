@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
   <!-- 1. landing -->
@@ -194,6 +194,10 @@
       </div>
       <h1 id="blockedT">Camera access is off</h1>
       <p class="lead" id="blockedP">Allow the camera for this page in your browser settings, then try again.</p>
+      <details id="how" class="how" hidden>
+        <summary>How?</summary>
+        <ol id="howList"></ol>
+      </details>
       <button id="retryBtn" class="btn primary big" type="button">
         <span class="lbl">Try again</span>
         <svg class="ico-go" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>
@@ -212,6 +216,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=24"></script>
+  <script type="module" src="app.js?v=25"></script>
 </body>
 </html>
