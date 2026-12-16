@@ -17,10 +17,14 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   differs, hidden while recording). Lens opens first; the wide pill shows the real minimum (0.6x on Samsung).
 - Several back cameras without a wide hint (Samsung Chrome: "camera2 N, facing back", zoom min 1): the Lens tab shows one
   pill per back camera (like the v1.20 lens chip). Once per phone the back cameras are opened briefly (~2 s at most,
-  cached in localStorage by the camera list) to read their capabilities: "1x" = the main camera, "Wide" = fixed focus
-  next to an autofocus main one (Samsung with two back cameras: the second one), "Tele" = clearly farther nearest
-  focus, else "Lens N". Wide is the recommended start. A pill tap is shown at once (spinner) and queued while the
-  camera starts; a busy camera is retried. The tester panel lists every back camera with focus / zoom / max size.
+  cached in localStorage by the camera list) to read their capabilities. Names from evidence only: "1x" = Android
+  camera id 0 ("camera 0" / "camera2 0"); "0.6x" = another back camera with fixed focus or a short focus range
+  (Samsung ultra-wide 0.05-0.79 m vs main 0.10-4.79 m); "Tele" = clearly farther nearest focus; else "Lens N". The
+  default camera (facingMode environment) is not assumed to be the main one (on a Samsung it was the ultra-wide).
+  Pills in focal order; the ultra-wide is the recommended start only when identified. A pill tap is shown at once
+  (spinner) and queued while the camera starts; a busy camera is retried (3x, growing pause). The tester panel has a
+  lens event log (taps, switch, getUserMedia request/result, retries, tune) and lists every back camera with focus /
+  zoom / max size.
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
