@@ -357,7 +357,7 @@ h1 .grad {
 }
 .info-btn { width: 44px; color: #c7d2fe; }
 .info-btn::before, .reset::before {
-  content: ""; position: absolute; inset: 4px 4px; border-radius: 18px; background: rgba(12, 12, 22, .6); border: 1px solid rgba(255, 255, 255, .14);
+  content: ""; position: absolute; inset: 4px 4px; border-radius: 18px; background: rgba(12, 12, 22, .66); border: 1px solid rgba(255, 255, 255, .14);
 }
 .info-btn svg, .reset svg { position: relative; width: 20px; height: 20px; }
 .info-btn:active { transform: scale(.9); }
@@ -372,7 +372,7 @@ h1 .grad {
 /* tip / warning: the v1.20 hint chip, close X with a 44 px hit box */
 .note {
   position: relative; display: flex; align-items: center; gap: 0; margin: 0; padding: 0 0 0 32px; border-radius: 16px; min-height: 44px;
-  background: rgba(12, 12, 22, .6); border: 1px solid rgba(255, 255, 255, .12); font: 500 12.5px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: rgba(12, 12, 22, .66); border: 1px solid rgba(255, 255, 255, .12); font: 500 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: rgba(255, 255, 255, .92); text-align: left; animation: rise var(--t) var(--ease-out) both;
 }
 .note::before {
@@ -402,7 +402,7 @@ h1 .grad {
 .tabs::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 18px; background: var(--track); border: 1px solid rgba(255, 255, 255, .06); }
 .tabs-ind {
   position: absolute; top: 7px; left: 3px; height: 30px; width: calc((100% - 6px) / var(--n, 3)); border-radius: 15px;
-  background: linear-gradient(135deg, #420bba, #2e73ea); box-shadow: 0 4px 12px rgba(66, 11, 186, .45), inset 0 1px 0 rgba(255, 255, 255, .2);
+  background: linear-gradient(135deg, #420bba, #2e73ea); box-shadow: 0 4px 12px rgba(66, 11, 186, .35), inset 0 1px 0 rgba(255, 255, 255, .2);
   transform: translateX(calc(var(--i) * 100%)); transition: transform var(--t-tab) var(--ease-tab); pointer-events: none;
 }
 .tab {
@@ -415,7 +415,7 @@ h1 .grad {
 .tab[aria-selected="true"] { color: #fff; font-weight: 700; }
 .tab:focus-visible { outline: none; }
 .tab:focus-visible::after { content: ""; position: absolute; inset: 6px 4px; border-radius: 15px; outline: 2px solid #a5b4fc; outline-offset: 1px; }
-.tab .dot { width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--ind); align-self: center; transform: translateY(-4px) scale(0); opacity: 0; transition: transform .16s var(--ease-out), opacity .16s; }
+.tab .dot { width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #c4b5fd; box-shadow: 0 0 0 1px rgba(10, 10, 20, .5); align-self: center; transform: translateY(-4px) scale(0); opacity: 0; transition: transform .16s var(--ease-out), opacity .16s; }
 .tab[aria-selected="true"] .dot { background: #fff; }
 .tab.changed .dot { opacity: 1; transform: translateY(-4px) scale(1); }
 
@@ -433,7 +433,7 @@ h1 .grad {
 @keyframes pop2 { 0% { transform: scale(1); } 45% { transform: scale(1.12); } 100% { transform: scale(1); } }
 /* Shutter at the recommended 1/50: mint + check (Shutter only, CTO decision) */
 #shutterCtl.is-default .ctl-cur { color: var(--ok-mint); }
-#shutterCtl.is-default .ctl-cur::after { content: "\2713"; font-size: 12px; font-weight: 700; margin-left: 3px; }
+#shutterCtl.is-default .ctl-cur::after { content: "\2713"; font-size: 13px; font-weight: 700; margin-left: 3px; }
 
 .hslider { position: relative; min-width: 0; }
 .hslider::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 52px; }   /* the whole row is the hit area */
@@ -456,21 +456,23 @@ h1 .grad {
 .panel input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); box-shadow: 0 0 0 9px rgba(129, 140, 248, .3), 0 3px 12px rgba(0, 0, 0, .5); }
 .panel input[type="range"]:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; border-radius: 12px; }
 .hslider.fill input { --fill: var(--ind); }
+#shutterRange { --fill: rgba(255, 255, 255, .26); }   /* no fill meaning for the shutter: the full track shows */
 
 /* tick labels (Shutter) and end labels (ISO): a 14 px strip under the track */
-.marks { position: relative; display: block; height: 14px; margin-top: -4px; font: 600 11.5px/14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--txt-lo); font-variant-numeric: tabular-nums; }
+.marks { position: relative; display: block; height: 14px; margin-top: -2px; font: 600 12px/14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(255, 255, 255, .70); font-variant-numeric: tabular-nums; }
 .marks i { position: absolute; top: 0; font-style: normal; white-space: nowrap; }
 .detents .marks i { left: calc(12px + (100% - 24px) * var(--p)); width: 0; display: flex; justify-content: center; transition: color .16s; }
-.detents .marks i::after { content: ""; position: absolute; left: 50%; top: -17px; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: rgba(255, 255, 255, .45); }
+.detents .marks i::after { content: ""; position: absolute; left: 50%; top: -19.5px; width: 2px; height: 7px; margin-left: -1px; border-radius: 1px; background: rgba(255, 255, 255, .55); }
 .detents .marks i.def { color: #c7d2fe; }
-.detents .marks i.def::after { width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #818cf8; box-shadow: 0 0 8px #818cf8; }
+.detents .marks i.def::after { width: 6px; height: 6px; top: -19px; margin-left: -3px; border-radius: 50%; background: #818cf8; box-shadow: 0 0 8px #818cf8; }
 .detents .marks i.near { color: #fff; }
 .detents.narrow .marks i.minor { visibility: hidden; }   /* 1/45 and 1/55 when the labels would touch */
-.ends i:first-child { left: 0; }
+.ends i:first-child { left: 0; transition: opacity .16s; }
+#isoCtl.at-min #isoMinL { opacity: 0; }
 .ends i:last-child { right: 0; }
 
 /* lens: two pills filling the row, 44 px hit, 34 px visual */
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: 52px; align-items: center; }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 96px)); justify-content: center; gap: 10px; height: 52px; align-items: center; }
 .seg button {
   position: relative; height: 44px; padding: 0; border: 0; background: transparent; color: #fff;
   font: 700 14px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums;
@@ -481,7 +483,7 @@ h1 .grad {
 }
 .seg button span { position: relative; }
 .seg button:active::before { transform: scale(.95); }
-.seg button[aria-pressed="true"]::before { background: linear-gradient(135deg, #420bba, #2e73ea); border-color: transparent; box-shadow: 0 4px 12px rgba(66, 11, 186, .40); }
+.seg button[aria-pressed="true"]::before { background: rgba(74, 47, 208, .85); border-color: transparent; box-shadow: 0 3px 10px rgba(66, 11, 186, .30); }
 .seg button[aria-disabled="true"] { opacity: .38; }
 /* tooltip over the unavailable 0.5x pill */
 .tip {
@@ -552,7 +554,7 @@ h1 .grad {
 /* landscape: the panel becomes a card on the left, the record column on the right */
 @media (orientation: landscape) and (max-height: 560px) {
   #camera { --g-b: 0px; }
-  .manual { left: calc(12px + var(--safe-l)); right: auto; top: calc(12px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: min(320px, 42vw); min-width: 280px; justify-content: flex-end; }
+  .manual { left: calc(12px + var(--safe-l)); right: auto; top: calc(12px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: min(320px, 42vw); min-width: 300px; justify-content: flex-end; }
   .meta { justify-content: flex-start; }
   .zoom { right: calc(124px + var(--safe-r)); top: calc(66px + var(--safe-t)); --zoom-h: min(130px, calc(100vh - 150px)); }
   .sound-btn { right: calc(124px + var(--safe-r)); }

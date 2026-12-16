@@ -658,6 +658,8 @@ function renderNotes() {
 }
 function setWarn(on) { if (warnOn !== on) { warnOn = on; renderNotes(); } }
 $('#bannerX').addEventListener('click', () => { bannerOn = false; renderNotes(); });
+// ... and on the first touch of a setting slider (the visitor has found the settings)
+['#shutterRange', '#isoRange'].forEach(sel => $(sel).addEventListener('pointerdown', () => { if (!$('#banner').hidden) { bannerOn = false; renderNotes(); } }));
 $('#warnX').addEventListener('click', () => { warnClosed = true; renderNotes(); });
 // Info: tap = the tip; press and hold = the tester panel (camera values)
 let infoHoldT = null, infoHeld = false;
@@ -790,6 +792,7 @@ function setupControls(caps, canManual) {
     r.min = lo; r.max = hi; r.step = Math.max(1, Math.round(caps.iso.step || 1));
     r.value = String(Math.round(clamp(isoSel ?? lo, { min: lo, max: hi })));
     setOut('#isoVal', r.value); setOut('#isoMinL', String(lo)); setOut('#isoMaxL', String(hi));
+    $('#isoCtl').classList.toggle('at-min', +r.value === lo);
     r.setAttribute('aria-valuetext', `ISO ${r.value}${+r.value === lo ? ', recommended' : ''}`);
   }
   const zl = caps.zoom ? zoomLimits(caps) : null;
@@ -830,7 +833,7 @@ function renderShutter() {
   renderReset();
   document.querySelectorAll('#shutterCtl .marks i').forEach((m, i) => m.classList.toggle('near', Math.abs(SHUTTER_STOPS[i] - shutter) < 0.5));
 }
-$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); renderReset(); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}${isoSel === +e.target.min ? ', recommended' : ''}`); retune(); });
+$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); $('#isoCtl').classList.toggle('at-min', isoSel === +e.target.min); renderReset(); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}${isoSel === +e.target.min ? ', recommended' : ''}`); retune(); });
 $('#zoomRange').addEventListener('input', e => { setZoom(+e.target.value, false); });
 
 function setZoom(z, moveSlider = true) {
