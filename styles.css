@@ -324,102 +324,177 @@ h1 .grad {
 }
 .zoom.moving .zoom-v { opacity: 1; }
 
-/* bottom chrome above the record bar: Info + tip (+ warning), then the panel */
+/* bottom chrome above the record bar (compact panel spec v1.27): meta row (Reset + Info), tip / warning, then the
+   112 px panel. Everything is in the flow: nothing overlaps, the panel never changes height. */
+#camera {
+  --glass: linear-gradient(rgba(16, 14, 34, .66), rgba(10, 10, 20, .74));
+  --glass-solid: linear-gradient(rgba(16, 14, 34, .78), rgba(10, 10, 20, .84));
+  --glass-line: rgba(255, 255, 255, .12);
+  --glass-blur: blur(14px) saturate(140%);
+  --track: rgba(255, 255, 255, .07);
+  --txt-mid: rgba(255, 255, 255, .72);
+  --txt-lo: rgba(255, 255, 255, .60);
+  --ok-mint: #6ee7b7;
+  --halo: rgba(129, 140, 248, .28);
+  --ind: #a5b4fc;
+  --t-tab: .24s; --ease-tab: cubic-bezier(.2, .8, .2, 1);
+}
 .manual {
   position: absolute; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(var(--g-b) - 6px); z-index: 2;
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
-  animation: rise var(--t-slow) var(--ease-out) both;
+  animation: rise var(--t-slow) var(--ease-out) both; transition: opacity .16s var(--ease-out);
 }
 .manual > * { pointer-events: auto; }
-.above { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.above { align-self: stretch; max-width: 420px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .above > * { pointer-events: auto; }
-.info-btn {
-  position: absolute; top: 6px; right: 6px; z-index: 1; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 0;
-  display: grid; place-items: center; background: transparent; color: #c7d2fe; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+
+/* meta row: Reset (only when changed) + Info, right-aligned (left in landscape) */
+.meta { display: flex; justify-content: flex-end; align-items: center; gap: 8px; height: 44px; pointer-events: none; }
+.meta > * { pointer-events: auto; }
+.info-btn, .reset {
+  position: relative; height: 44px; padding: 0; border: 0; background: transparent; color: #fff; display: grid; place-items: center;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform var(--t-fast) var(--ease-out);
 }
-.info-btn svg { width: 22px; height: 22px; }
+.info-btn { width: 44px; color: #c7d2fe; }
+.info-btn::before, .reset::before {
+  content: ""; position: absolute; inset: 4px 4px; border-radius: 18px; background: rgba(12, 12, 22, .6); border: 1px solid rgba(255, 255, 255, .14);
+}
+.info-btn svg, .reset svg { position: relative; width: 20px; height: 20px; }
 .info-btn:active { transform: scale(.9); }
-/* no settings panel (iPhone web): Info stands alone above the bar as a glass circle */
-.above > .info-btn { position: static; align-self: flex-end; width: 44px; height: 44px; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .14); }
-.panel { position: relative; }
-#lensCtl .seg, #isoCtl .hslider { margin-right: 34px; margin-left: 34px; }
-#shutterCtl .ctl-head { min-height: 30px; align-items: center; }
-/* tip / warning: the v1.20 hint chip (glass, indigo "i" badge) with a close cross */
+.reset { grid-auto-flow: column; gap: 6px; padding: 0 18px 0 14px; font: 600 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.reset::before { inset: 4px 0; }
+.reset svg { width: 16px; height: 16px; }
+.reset span { position: relative; }
+.reset { opacity: 0; transform: scale(.9); visibility: hidden; transition: opacity .12s var(--ease-in), transform .12s var(--ease-in), visibility 0s .12s; }
+.reset.on { opacity: 1; transform: none; visibility: visible; transition: opacity .16s var(--ease-out), transform .16s var(--ease-out), visibility 0s; }
+.reset.on:active { transform: scale(.95); }
+
+/* tip / warning: the v1.20 hint chip, close X with a 44 px hit box */
 .note {
-  position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%; margin: 0; padding: 4px 4px 4px 32px; border-radius: 18px;
-  background: rgba(12, 12, 22, .55); border: 1px solid rgba(255, 255, 255, .12); font-size: 12.5px; font-weight: 500; line-height: 1.35;
+  position: relative; display: flex; align-items: center; gap: 0; margin: 0; padding: 0 0 0 32px; border-radius: 16px; min-height: 44px;
+  background: rgba(12, 12, 22, .6); border: 1px solid rgba(255, 255, 255, .12); font: 500 12.5px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: rgba(255, 255, 255, .92); text-align: left; animation: rise var(--t) var(--ease-out) both;
 }
 .note::before {
   content: "i"; position: absolute; left: 9px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%;
   display: grid; place-items: center; font: 700 11px/1 Georgia, serif; font-style: italic; color: #0b0b10; background: #a5b4fc;
 }
-.note p { margin: 0; flex: 1; padding: 2px 0; }
-.note-x { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, .85); display: grid; place-items: center; }
+.note p { margin: 0; flex: 1; padding: 6px 0; }
+.note-x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, .85); display: grid; place-items: center; }
 .note-x svg { width: 16px; height: 16px; }
 .note.warn { border-color: rgba(251, 191, 36, .5); }
 .note.warn::before { content: "!"; font: 800 11px/1 system-ui, sans-serif; background: #fbbf24; }
 
+/* the panel: 112 px fixed = 6 + 44 (tabs) + 4 + 52 (control) + 6 */
 .panel {
-  width: 100%; max-width: 420px; padding: 10px 12px 6px; border-radius: 22px; display: flex; flex-direction: column;
-  background: linear-gradient(rgba(16, 14, 34, .62), rgba(10, 10, 20, .7)); border: 1px solid rgba(255, 255, 255, .13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 12px 32px rgba(0, 0, 0, .35);
+  position: relative; width: 100%; max-width: 420px; height: 112px; padding: 6px; display: grid; grid-template-rows: 44px 52px; row-gap: 4px;
+  border-radius: 20px; background: var(--glass); border: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 10px 28px rgba(0, 0, 0, .35);
 }
-.ctl { display: none; }
-.ctl.sel { display: block; animation: ctlIn var(--t) var(--ease-out); }
-@keyframes ctlIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
-.ctl-head { display: flex; align-items: baseline; justify-content: center; gap: 8px; font-size: 13px; color: rgba(255, 255, 255, .75); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.ctl-cur {
-  display: inline-block; font-size: 16px; font-weight: 800; color: #fff; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums;
-}
-.ctl-cur.bump { animation: bump .22s var(--spring); }
-@keyframes bump { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
-/* shutter at the recommended 1/50: value turns green with a check */
-.ctl.is-default .ctl-cur { color: #6ee7b7; }
-.ctl.is-default .ctl-cur::after { content: " \2713"; font-size: 13px; }
+/* no blur on weak phones / when the preview drops frames / reduced transparency: a more opaque glass instead */
+.panel.no-blur { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-solid); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .panel { background: var(--glass-solid); } }
+@media (prefers-reduced-transparency: reduce) { .panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-solid); } }
 
-.hslider { position: relative; padding: 0 2px; }
-.hslider input { width: 100%; position: relative; z-index: 1; }
-.hslider.fill input { --fill: #a5b4fc; }
-.hslider.detents input { --fill: rgba(255, 255, 255, .26); }
-.marks { display: flex; justify-content: space-between; margin: -6px 1px 0; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); font-variant-numeric: tabular-nums; }
-.marks i { position: relative; font-style: normal; width: 26px; text-align: center; white-space: nowrap; display: flex; justify-content: center; transition: color var(--t), transform var(--t) var(--ease-out); }
-.marks.ends i { width: auto; }
-/* shutter: smooth 1/40..1/62; the stops are notches + labels at their true positions (--p = 0..1 along the track) */
-.detents .marks { position: relative; display: block; height: 18px; margin: -6px 2px 0; }
-.detents .marks i { position: absolute; top: 0; left: calc(13px + (100% - 26px) * var(--p)); width: 0; font-size: 11.5px; }
-.detents .marks i::after {
-  content: ""; position: absolute; left: 50%; top: -20px; width: 2px; height: 8px; margin-left: -1px; border-radius: 1px; background: rgba(255, 255, 255, .5);
+/* tabs: names only, one sliding gradient indicator */
+.tabs { position: relative; display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); --i: 0; }
+.tabs::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 18px; background: var(--track); border: 1px solid rgba(255, 255, 255, .06); }
+.tabs-ind {
+  position: absolute; top: 7px; left: 3px; height: 30px; width: calc((100% - 6px) / var(--n, 3)); border-radius: 15px;
+  background: linear-gradient(135deg, #420bba, #2e73ea); box-shadow: 0 4px 12px rgba(66, 11, 186, .45), inset 0 1px 0 rgba(255, 255, 255, .2);
+  transform: translateX(calc(var(--i) * 100%)); transition: transform var(--t-tab) var(--ease-tab); pointer-events: none;
 }
-.detents .marks i.def { color: #c7d2fe; }
-.detents .marks i.def::after { width: 8px; height: 8px; margin-left: -4px; top: -20px; border-radius: 50%; background: #818cf8; box-shadow: 0 0 10px #818cf8; }
-.detents .marks i.near { color: #fff; transform: translateY(-1px) scale(1.12); }
-
-/* lens: two pills in the v1.20 chip style; the selected one carries the brand gradient */
-.seg { display: flex; justify-content: center; gap: 10px; padding: 8px 0 4px; }
-.seg button {
-  flex: 1; max-width: 150px; min-height: 42px; border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .1);
-  color: #fff; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; transition: transform var(--t-fast) var(--ease-out), background-color var(--t);
-}
-.seg button:active { transform: scale(.95); }
-.seg button[aria-pressed="true"] { background: var(--brand-d); border-color: transparent; box-shadow: 0 6px 18px rgba(66, 11, 186, .45), inset 0 1px 0 rgba(255, 255, 255, .2); }
-.seg button[hidden] { display: none; }
-.seg button[disabled] { opacity: .4; pointer-events: none; }
-.lens-note { margin: 2px 34px 0; text-align: center; font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, .72); }
-
-.tabs { display: flex; gap: 6px; margin-top: 8px; padding: 4px; border-radius: 16px; background: rgba(255, 255, 255, .06); }
 .tab {
-  flex: 1; min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  border: 0; border-radius: 12px; background: transparent; color: rgba(255, 255, 255, .82); font-size: 11.5px; font-weight: 600; line-height: 1.2;
-  transition: background-color var(--t), color var(--t), transform var(--t-fast) var(--ease-out), box-shadow var(--t);
+  position: relative; height: 44px; padding: 0; border: 0; background: transparent; color: var(--txt-mid);
+  font: 600 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .01em; transition: color .16s;
+  display: flex; align-items: center; justify-content: center; white-space: nowrap;
 }
-.tab:active { transform: scale(.95); }
-.tab-v { font-size: 15px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
-.tab span { text-transform: uppercase; letter-spacing: .05em; }
-.tab[aria-selected="true"] { background: var(--brand-d); color: #fff; box-shadow: 0 6px 18px rgba(66, 11, 186, .45), inset 0 1px 0 rgba(255, 255, 255, .2); }
-/* shown only when a value differs from the recommended set: a quiet glass pill */
-.reset { align-self: center; min-height: 36px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: var(--r-pill); background: rgba(255, 255, 255, .1); color: #fff; font-size: 13px; font-weight: 600; }
-.reset:active { transform: scale(.96); }
+.tab-l { display: inline-block; transition: transform .12s var(--ease-out); }
+.tab:active .tab-l { transform: scale(.94); }
+.tab[aria-selected="true"] { color: #fff; font-weight: 700; }
+.tab:focus-visible { outline: none; }
+.tab:focus-visible::after { content: ""; position: absolute; inset: 6px 4px; border-radius: 15px; outline: 2px solid #a5b4fc; outline-offset: 1px; }
+.tab .dot { width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--ind); align-self: center; transform: translateY(-4px) scale(0); opacity: 0; transition: transform .16s var(--ease-out), opacity .16s; }
+.tab[aria-selected="true"] .dot { background: #fff; }
+.tab.changed .dot { opacity: 1; transform: translateY(-4px) scale(1); }
+
+/* control row: 52 px; value column + slider (Shutter, ISO) or two pills (Lens) */
+.ctl { display: none; }
+.ctl.sel { display: grid; grid-template-columns: minmax(56px, max-content) 1fr; column-gap: 8px; align-items: start; padding-right: 10px; animation: ctlIn .18s var(--ease-out); }
+#lensCtl.sel { display: block; padding: 0; }
+.ctl.from-l { --dx: -8px; }
+@keyframes ctlIn { from { opacity: 0; transform: translateX(var(--dx, 8px)); } to { opacity: 1; transform: none; } }
+.ctl-cur {
+  padding-left: 6px; font: 700 15px/36px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; white-space: nowrap;
+  font-variant-numeric: tabular-nums; text-align: left;
+}
+.ctl-cur.pop { animation: pop2 .22s var(--ease-out); }
+@keyframes pop2 { 0% { transform: scale(1); } 45% { transform: scale(1.12); } 100% { transform: scale(1); } }
+/* Shutter at the recommended 1/50: mint + check (Shutter only, CTO decision) */
+#shutterCtl.is-default .ctl-cur { color: var(--ok-mint); }
+#shutterCtl.is-default .ctl-cur::after { content: "\2713"; font-size: 12px; font-weight: 700; margin-left: 3px; }
+
+.hslider { position: relative; min-width: 0; }
+.hslider::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 52px; }   /* the whole row is the hit area */
+.hslider input { width: 100%; position: relative; z-index: 1; }
+.panel input[type="range"] {
+  -webkit-appearance: none; appearance: none; display: block; margin: 0; padding: 0; height: 36px; background: transparent; cursor: pointer;
+  touch-action: none; --f: 0; --fill: rgba(255, 255, 255, 0);
+}
+.panel input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--fill) 0, var(--fill) calc(12px + (100% - 24px) * var(--f)), rgba(255, 255, 255, .26) calc(12px + (100% - 24px) * var(--f)));
+}
+.panel input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .26); }
+.panel input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--fill); }
+.panel input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%; border: 0; background: #fff;
+  box-shadow: 0 0 0 5px var(--halo), 0 3px 10px rgba(0, 0, 0, .45); transition: transform .16s var(--spring), box-shadow .16s;
+}
+.panel input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 0 0 5px var(--halo), 0 3px 10px rgba(0, 0, 0, .45); }
+.panel input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); box-shadow: 0 0 0 9px rgba(129, 140, 248, .3), 0 3px 12px rgba(0, 0, 0, .5); }
+.panel input[type="range"]:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; border-radius: 12px; }
+.hslider.fill input { --fill: var(--ind); }
+
+/* tick labels (Shutter) and end labels (ISO): a 14 px strip under the track */
+.marks { position: relative; display: block; height: 14px; margin-top: -4px; font: 600 11.5px/14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--txt-lo); font-variant-numeric: tabular-nums; }
+.marks i { position: absolute; top: 0; font-style: normal; white-space: nowrap; }
+.detents .marks i { left: calc(12px + (100% - 24px) * var(--p)); width: 0; display: flex; justify-content: center; transition: color .16s; }
+.detents .marks i::after { content: ""; position: absolute; left: 50%; top: -17px; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: rgba(255, 255, 255, .45); }
+.detents .marks i.def { color: #c7d2fe; }
+.detents .marks i.def::after { width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #818cf8; box-shadow: 0 0 8px #818cf8; }
+.detents .marks i.near { color: #fff; }
+.detents.narrow .marks i.minor { visibility: hidden; }   /* 1/45 and 1/55 when the labels would touch */
+.ends i:first-child { left: 0; }
+.ends i:last-child { right: 0; }
+
+/* lens: two pills filling the row, 44 px hit, 34 px visual */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: 52px; align-items: center; }
+.seg button {
+  position: relative; height: 44px; padding: 0; border: 0; background: transparent; color: #fff;
+  font: 700 14px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums;
+}
+.seg button::before {
+  content: ""; position: absolute; inset: 5px 0; border-radius: 17px; background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .14);
+  transition: transform .12s var(--ease-out), background-color var(--t);
+}
+.seg button span { position: relative; }
+.seg button:active::before { transform: scale(.95); }
+.seg button[aria-pressed="true"]::before { background: linear-gradient(135deg, #420bba, #2e73ea); border-color: transparent; box-shadow: 0 4px 12px rgba(66, 11, 186, .40); }
+.seg button[aria-disabled="true"] { opacity: .38; }
+/* tooltip over the unavailable 0.5x pill */
+.tip {
+  position: absolute; z-index: 3; left: 6px; bottom: 54px; padding: 6px 10px; border-radius: 10px; background: rgba(12, 12, 22, .86); color: #fff;
+  font: 500 12.5px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; pointer-events: none; animation: fadeIn .16s var(--ease-out);
+}
+.tip::after { content: ""; position: absolute; left: 24px; top: 100%; border: 6px solid transparent; border-top-color: rgba(12, 12, 22, .86); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs-ind, .tab .dot, .reset, .reset.on { transition-duration: .01s; }
+  .ctl.sel, .ctl-cur.pop { animation: none; }
+}
+#lensCtl { position: relative; }
 
 .debug {
   position: absolute; left: 12px; right: 12px; top: calc(56px + var(--safe-t)); margin: 0; padding: 10px 12px; z-index: 4;
@@ -477,7 +552,8 @@ h1 .grad {
 /* landscape: the panel becomes a card on the left, the record column on the right */
 @media (orientation: landscape) and (max-height: 560px) {
   #camera { --g-b: 0px; }
-  .manual { left: calc(12px + var(--safe-l)); right: auto; top: calc(12px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: 262px; justify-content: flex-end; }
+  .manual { left: calc(12px + var(--safe-l)); right: auto; top: calc(12px + var(--safe-t)); bottom: calc(10px + var(--safe-b)); width: min(320px, 42vw); min-width: 280px; justify-content: flex-end; }
+  .meta { justify-content: flex-start; }
   .zoom { right: calc(124px + var(--safe-r)); top: calc(66px + var(--safe-t)); --zoom-h: min(130px, calc(100vh - 150px)); }
   .sound-btn { right: calc(124px + var(--safe-r)); }
   .controls {

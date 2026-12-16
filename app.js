@@ -652,6 +652,7 @@ $('#pvSeek').addEventListener('change', () => { pvSeeking = false; });
 let bannerOn = 'auto', warnOn = false, warnClosed = false;   // 'auto' = shown in portrait, in landscape only via Info
 const landscape = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
 function renderNotes() {
+  setTimeout(() => $('#infoBtn').setAttribute('aria-expanded', String(!$('#banner').hidden)), 0);
   $('#banner').hidden = !(bannerOn === true || (bannerOn === 'auto' && !landscape()));
   $('#warn').hidden = !(warnOn && !warnClosed);
 }
@@ -688,27 +689,53 @@ function paintRanges() {
   });
 }
 let selTab = null;   // the tab the user picked (kept across retunes and Retake)
-function selectTab(tab) {
+const visTabs = () => [...document.querySelectorAll('#manual .tab')].filter(t => !t.hidden);
+// compact panel: one sliding indicator (--n visible tabs, --i selected index), roving tabindex, content slides in from
+// the side the indicator travels to; the panel height never changes
+function selectTab(tab, focus = false) {
   if (!tab) return;
+  const vis = visTabs(), i = vis.indexOf(tab), prev = vis.findIndex(t => t.getAttribute('aria-selected') === 'true');
   selTab = tab.id;
-  document.querySelectorAll('#manual .tab').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
-  document.querySelectorAll('#manual .ctl').forEach(c => c.classList.toggle('sel', c.id === tab.dataset.for));
+  const tabs = $('#manual .tabs');
+  tabs.style.setProperty('--n', String(Math.max(1, vis.length)));
+  tabs.style.setProperty('--i', String(Math.max(0, i)));
+  document.querySelectorAll('#manual .tab').forEach(t => { const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
+  document.querySelectorAll('#manual .ctl').forEach(c => {
+    const on = c.id === tab.dataset.for;
+    if (on && !c.classList.contains('sel')) c.classList.toggle('from-l', prev > i);
+    c.classList.toggle('sel', on);
+  });
+  if (focus) tab.focus();
+  hideLensTip();
+  if (tab.id === 'shutterTab') requestAnimationFrame(fitTicks);
 }
-// tabs follow what this camera offers; the panel hides when nothing is adjustable (iPhone web)
+// tabs follow what this camera offers; the panel hides when nothing is adjustable
 function renderPanel() {
-  const tabs = [...document.querySelectorAll('#manual .tab')];
-  const any = tabs.some(t => !t.hidden);
-  $('#manual').hidden = !any;
-  // Info sits in the panel header; without a panel (iPhone web) it stands above the bottom bar
-  const info = $('#infoBtn');
-  if (any && info.parentElement !== $('#manual')) $('#manual').prepend(info);
-  else if (!any && info.parentElement !== $('.above')) $('#infoHome').after(info);
+  const vis = visTabs();
+  $('#manual').hidden = !vis.length;
   renderReset();
-  if (!any) return;
+  if (!vis.length) return;
   const cur = selTab && document.getElementById(selTab);
-  selectTab(cur && !cur.hidden ? cur : tabs.find(t => !t.hidden));
+  selectTab(cur && !cur.hidden ? cur : vis[0]);
 }
 $('#manual .tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) selectTab(t); });
+$('#manual .tabs').addEventListener('keydown', e => {
+  const vis = visTabs(), i = vis.indexOf(document.activeElement);
+  if (i < 0) return;
+  const k = e.key, n = vis.length;
+  const j = k === 'ArrowRight' ? (i + 1) % n : k === 'ArrowLeft' ? (i - 1 + n) % n : k === 'Home' ? 0 : k === 'End' ? n - 1 : -1;
+  if (j < 0) return;
+  e.preventDefault(); selectTab(vis[j], true);
+});
+// shutter tick labels: hide 1/45 and 1/55 when two labels would come closer than 6 px (360 px phones, large text)
+function fitTicks() {
+  const h = $('#shutterCtl .hslider'); if (!h || !h.offsetWidth) return;
+  h.classList.remove('narrow');
+  const box = [...h.querySelectorAll('.marks i')].map(i => { const g = document.createRange(); g.selectNodeContents(i); const b = g.getBoundingClientRect(); return [b.left, b.right]; });
+  h.classList.toggle('narrow', box.some((b, k) => k && b[0] - box[k - 1][1] < 6));
+}
+if (window.ResizeObserver) new ResizeObserver(() => fitTicks()).observe($('#shutterCtl'));
+addEventListener('resize', () => requestAnimationFrame(fitTicks));
 document.addEventListener('input', e => {
   const r = e.target;
   if (!r.matches || !r.matches('#zoomRange, #shutterRange, #isoRange')) return;
@@ -733,10 +760,21 @@ function zoomLabels() {
   setOut('#zoomMax', zlabel(r.max)); setOut('#zoomMin', zlabel(r.min)); setOut('#zoomVal', zlabel(r.value));
 }
 // Reset to Recommended Settings shows only when something differs from the recommended set
+// plus the "changed" dot on each tab
 function renderReset() {
   const isoMin = +$('#isoRange').min;
-  const off = shutter !== SHUTTER_DEF || (isoSel != null && isoSel > isoMin) || (!!lensMode && lens !== 'wide');
-  const b = $('#resetBtn'); if (b.hidden === off) b.hidden = !off;
+  const ch = {
+    lensTab: !!lensMode && lens !== 'wide',
+    shutterTab: shutter !== SHUTTER_DEF,
+    isoTab: isoSel != null && isoSel > isoMin,
+  };
+  for (const [id, on] of Object.entries(ch)) {
+    const t = document.getElementById(id);
+    if (t.classList.contains('changed') !== on) { t.classList.toggle('changed', on); t.querySelector('.chg').textContent = on ? ', changed' : ''; }
+  }
+  const off = Object.entries(ch).some(([id, on]) => on && !document.getElementById(id).hidden);
+  const b = $('#resetBtn');
+  b.classList.toggle('on', off); b.setAttribute('aria-hidden', String(!off)); b.tabIndex = off ? 0 : -1;
 }
 
 function setupControls(caps, canManual) {
@@ -751,7 +789,8 @@ function setupControls(caps, canManual) {
     const r = $('#isoRange'), lo = Math.round(caps.iso.min), hi = Math.max(lo, Math.round(Math.min(ISO_MAX, caps.iso.max)));
     r.min = lo; r.max = hi; r.step = Math.max(1, Math.round(caps.iso.step || 1));
     r.value = String(Math.round(clamp(isoSel ?? lo, { min: lo, max: hi })));
-    setOut('#isoVal', r.value); setOut('#isoTabV', r.value);
+    setOut('#isoVal', r.value); setOut('#isoMinL', String(lo)); setOut('#isoMaxL', String(hi));
+    r.setAttribute('aria-valuetext', `ISO ${r.value}${+r.value === lo ? ', recommended' : ''}`);
   }
   const zl = caps.zoom ? zoomLimits(caps) : null;
   const zoomOk = !!(zl && zl.max > zl.min);
@@ -778,20 +817,20 @@ $('#shutterRange').addEventListener('input', e => {
   let v = +e.target.value;
   if (Math.abs(v - SHUTTER_DEF) <= 0.4 && v !== SHUTTER_DEF) { v = SHUTTER_DEF; e.target.value = String(v); paintRanges(); }
   if (v === shutter) return;
-  if (v === SHUTTER_DEF) buzz(8);   // tick when passing 1/50
   shutter = v;
   renderShutter();
+  if (v === SHUTTER_DEF) { buzz(8); const o = $('#shutterVal'); o.classList.remove('pop'); void o.offsetWidth; o.classList.add('pop'); }   // snapped to 1/50
   retune();
 });
 function renderShutter() {
   const lbl = `1/${Math.round(shutter)}`;
-  setOut('#shutterVal', lbl); setOut('#shutterTabV', lbl);
-  $('#shutterRange').setAttribute('aria-valuetext', `${lbl} second`);
+  setOut('#shutterVal', lbl);
+  $('#shutterRange').setAttribute('aria-valuetext', `${lbl} second${shutter === SHUTTER_DEF ? ', recommended' : ''}`);
   $('#shutterCtl').classList.toggle('is-default', shutter === SHUTTER_DEF);
   renderReset();
   document.querySelectorAll('#shutterCtl .marks i').forEach((m, i) => m.classList.toggle('near', Math.abs(SHUTTER_STOPS[i] - shutter) < 0.5));
 }
-$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); setOut('#isoTabV', String(isoSel)); renderReset(); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}`); retune(); });
+$('#isoRange').addEventListener('input', e => { isoSel = +e.target.value; setOut('#isoVal', String(isoSel)); renderReset(); e.target.setAttribute('aria-valuetext', `ISO ${isoSel}${isoSel === +e.target.min ? ', recommended' : ''}`); retune(); });
 $('#zoomRange').addEventListener('input', e => { setZoom(+e.target.value, false); });
 
 function setZoom(z, moveSlider = true) {
@@ -875,14 +914,14 @@ function setupLens(caps) {
   // the Lens tab is always there on the back camera; without a wide lens 0.5x is shown disabled with a note
   const has = !!lensMode;
   $('#lensTab').hidden = false;
-  $('#lensWide').disabled = !has;
-  $('#lensNote').hidden = has;
+  // unavailable 0.5x: aria-disabled (still tappable: a tap explains it), not disabled
+  $('#lensWide').setAttribute('aria-disabled', String(!has));
+  $('#lensNa').textContent = has ? '' : 'Not available on this phone';
   if (!selTab) selTab = has ? 'lensTab' : 'shutterTab';   // recommended first look: Lens (Wide) when there is one
   renderLens();
 }
 function renderLens() {
   renderReset();
-  setOut('#lensTabV', lens === 'wide' ? '0.5x' : '1x');
   $('#lensWide').setAttribute('aria-pressed', String(lens === 'wide'));
   $('#lensStd').setAttribute('aria-pressed', String(lens !== 'wide'));
 }
@@ -892,7 +931,17 @@ function selectLens(v) {
   if (lensMode === 'zoom') setZoom(v === 'wide' ? wideZoom : 1);
   else { lensId = v === 'wide' ? wideId : stdId; zoomSel = null; startCamera(); }   // zoom ranges differ per lens
 }
-$('#lensWide').addEventListener('click', () => selectLens('wide'));
+$('#lensWide').addEventListener('click', () => {
+  if ($('#lensWide').getAttribute('aria-disabled') === 'true') { showLensTip(); return; }
+  selectLens('wide');
+});
+let lensTipT = null;
+function showLensTip() {
+  $('#lensTip').hidden = false;
+  clearTimeout(lensTipT); lensTipT = setTimeout(hideLensTip, 2500);
+}
+function hideLensTip() { clearTimeout(lensTipT); const t = $('#lensTip'); if (t && !t.hidden) t.hidden = true; }
+document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('#lensWide')) hideLensTip(); }, true);
 $('#lensStd').addEventListener('click', () => selectLens('std'));
 
 // Reset to Recommended Settings: Wide lens (when the phone has it), 1/50, lowest ISO
@@ -904,7 +953,7 @@ $('#resetBtn').addEventListener('click', () => {
   if (lensMode === 'device' && want !== lens) { lens = want; renderLens(); lensId = wideId; zoomSel = null; startCamera(); }
   else { if (lensMode === 'zoom') { lens = want; renderLens(); zoomSel = wideZoom; } else zoomSel = null; tune(); }
   paintRanges();
-  toast('Recommended settings restored', 1600);
+  buzz(10);   // no toast: the dots and Reset fade, the values are back
 });
 
 // ---------- tap to focus: one call carries the kept exposure set plus the focus point, then the set is re-applied,
@@ -945,7 +994,27 @@ function startWithSpinner(e) {
   Promise.resolve(startCamera()).finally(() => b.classList.remove('busy'));
 }
 // the viewfinder fades in once real frames arrive
-video.addEventListener('playing', () => { if (stream) $('#camera').classList.add('live'); });
+video.addEventListener('playing', () => { if (stream) { $('#camera').classList.add('live'); watchBlurCost(); } });
+// backdrop blur over the live video can cost frames on weak phones: no blur on low-end devices, and switch it off when
+// the preview presents clearly fewer frames than the camera delivers (measured once per camera start over ~3 s)
+const LOW_END = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || (navigator.deviceMemory && navigator.deviceMemory <= 3);
+if (LOW_END) $('#manual').classList.add('no-blur');
+let blurWatch = 0;
+function watchBlurCost() {
+  const panel = $('#manual');
+  if (panel.classList.contains('no-blur') || !video.requestVideoFrameCallback) return;
+  const gen = ++blurWatch;
+  let n = 0, t0 = 0;
+  const step = (now) => {
+    if (gen !== blurWatch || !stream) return;
+    if (!t0) t0 = now;
+    n++;
+    if (now - t0 < 3000) { video.requestVideoFrameCallback(step); return; }
+    const fps = n * 1000 / (now - t0), want = settings().frameRate || FPS;
+    if (!panel.hidden && fps < want * 0.75) panel.classList.add('no-blur');
+  };
+  video.requestVideoFrameCallback(step);
+}
 // tap feedback on Save (a download link gives no signal of its own)
 let saveFxT = null;
 $('#saveBtn').addEventListener('click', e => {

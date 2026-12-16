@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=26">
+  <link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
   <!-- 1. landing -->
@@ -68,6 +68,15 @@
 
     <div class="dock manual">
       <div class="above">
+        <!-- meta row: Reset (only when a value differs from the recommended set) + Info -->
+        <div class="meta">
+          <button id="resetBtn" class="reset" type="button" aria-label="Reset to recommended settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg><span>Reset</span>
+          </button>
+          <button id="infoBtn" class="info-btn" type="button" aria-label="Show the camera tip (press and hold: camera details)" aria-controls="banner" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+          </button>
+        </div>
         <div id="banner" class="note" role="note" hidden>
           <p>Adjust the camera settings if needed to capture your best hologram.</p>
           <button id="bannerX" class="note-x" type="button" aria-label="Close the tip"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -76,41 +85,38 @@
           <p id="warnT">Manual exposure did not apply on this phone, so the video may show stripes.</p>
           <button id="warnX" class="note-x" type="button" aria-label="Close the warning"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
-        <!-- Info lives in the panel header; it moves here when the phone has no adjustable settings (iPhone web) -->
-        <span id="infoHome" hidden></span>
       </div>
 
+      <!-- compact panel (112 px): tabs Lens | Shutter | ISO on top, the selected control below -->
       <div id="manual" class="panel" hidden>
-        <button id="infoBtn" class="info-btn" type="button" aria-label="Show the camera tip (press and hold: camera details)" aria-controls="banner">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
-        </button>
-        <div id="lensCtl" class="ctl" role="tabpanel" aria-label="Lens">
-          <div class="seg">
-            <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens, 0.5 times">0.5x</button>
-            <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens, 1 times">1x</button>
-          </div>
-          <p id="lensNote" class="lens-note" hidden>0.5x: Not available on this phone</p>
+        <div class="tabs" role="tablist" aria-label="Camera settings">
+          <i class="tabs-ind" aria-hidden="true"></i>
+          <button id="lensTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="lensCtl" data-for="lensCtl" tabindex="-1" hidden><span class="tab-l">Lens</span><i class="dot" aria-hidden="true"></i><span class="sr chg"></span></button>
+          <button id="shutterTab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="shutterCtl" data-for="shutterCtl" tabindex="0" hidden><span class="tab-l">Shutter</span><i class="dot" aria-hidden="true"></i><span class="sr chg"></span></button>
+          <button id="isoTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="isoCtl" data-for="isoCtl" tabindex="-1" hidden><span class="tab-l">ISO</span><i class="dot" aria-hidden="true"></i><span class="sr chg"></span></button>
         </div>
-        <div id="shutterCtl" class="ctl sel" role="tabpanel" aria-label="Shutter">
-          <div class="ctl-head"><output id="shutterVal" class="ctl-cur" for="shutterRange">1/50</output></div>
+        <div id="lensCtl" class="ctl" role="tabpanel" aria-labelledby="lensTab">
+          <div class="seg" role="group" aria-label="Lens">
+            <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens, 0.5 times" aria-describedby="lensNa"><span>0.5x</span></button>
+            <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens, 1 times"><span>1x</span></button>
+          </div>
+          <span id="lensNa" class="sr"></span>
+          <span id="lensTip" class="tip" role="status" aria-live="polite" hidden>Not available on this phone</span>
+        </div>
+        <div id="shutterCtl" class="ctl sel" role="tabpanel" aria-labelledby="shutterTab">
+          <output id="shutterVal" class="ctl-cur" for="shutterRange" aria-hidden="true">1/50</output>
           <div class="hslider detents">
-            <input id="shutterRange" type="range" min="40" max="62" step="0.1" value="50" data-default="50" aria-label="Shutter speed" aria-valuetext="1/50 second">
-            <div class="marks" aria-hidden="true"><i style="--p:0">1/40</i><i style="--p:.2273">1/45</i><i class="def" style="--p:.4545">1/50</i><i style="--p:.6818">1/55</i><i style="--p:.9091">1/60</i></div>
+            <input id="shutterRange" type="range" min="40" max="62" step="0.1" value="50" data-default="50" aria-label="Shutter speed" aria-valuetext="1/50 second, recommended">
+            <div class="marks" aria-hidden="true"><i style="--p:0">1/40</i><i class="minor" style="--p:.2273">1/45</i><i class="def" style="--p:.4545">1/50</i><i class="minor" style="--p:.6818">1/55</i><i style="--p:.9091">1/60</i></div>
           </div>
         </div>
-        <div id="isoCtl" class="ctl" role="tabpanel" aria-label="ISO">
+        <div id="isoCtl" class="ctl" role="tabpanel" aria-labelledby="isoTab">
+          <output id="isoVal" class="ctl-cur" for="isoRange" aria-hidden="true">48</output>
           <div class="hslider fill">
             <input id="isoRange" type="range" min="48" max="200" step="1" value="48" aria-label="ISO">
-            <div class="marks ends" aria-hidden="true"><i>Darker, cleaner</i><i>Brighter</i></div>
+            <div class="marks ends" aria-hidden="true"><i id="isoMinL">48</i><i id="isoMaxL">200</i></div>
           </div>
-          <output id="isoVal" class="sr" for="isoRange">48</output>
         </div>
-        <div class="tabs" role="tablist" aria-label="Camera settings">
-          <button id="lensTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="lensCtl" data-for="lensCtl" hidden><b class="tab-v" id="lensTabV">0.5x</b><span>Lens</span></button>
-          <button id="shutterTab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="shutterCtl" data-for="shutterCtl" hidden><b class="tab-v" id="shutterTabV">1/50</b><span>Shutter</span></button>
-          <button id="isoTab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="isoCtl" data-for="isoCtl" hidden><b class="tab-v" id="isoTabV">48</b><span>ISO</span></button>
-        </div>
-        <button id="resetBtn" class="reset" type="button" hidden>Reset to Recommended Settings</button>
       </div>
     </div>
 
@@ -216,6 +222,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="app.js?v=27"></script>
 </body>
 </html>

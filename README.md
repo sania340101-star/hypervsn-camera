@@ -12,7 +12,8 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
 - Camera screen (APP-2642, v1.20 look): live preview, Sound toggle top right (microphone icons; position deviates from the
   spec's bottom-left, CTO), zoom slider below it, a tip banner above the panel (once per session in portrait, Info in the
   panel corner re-opens it), panel Lens | Shutter | ISO, bottom bar Photo | Video | Flip. No in-app Back button.
-  "Reset to Recommended Settings" appears only when a value differs from the recommended set.
+  Compact panel (v1.27, docs/camera-panel-compact-spec.md): fixed 112 px, name-only tabs with a sliding indicator and
+  "changed" dots, value + slider per tab; a meta row above it holds Reset (only when something differs) and Info.
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
     such phones get 1x (no guessing).
