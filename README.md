@@ -9,15 +9,16 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   short warning above the settings panel.
 - iPhone (all iOS browsers are WebKit): no manual exposure from the web, so the camera is locked to 25 fps (keeps the
   exposure long) and the landing page says so honestly. (The iOS App Clip is a separate native app.)
-- Camera screen (APP-2642, v1.20 look): live preview, Sound toggle top right (speaker; deviation from the spec's
-  bottom-left mic, CTO), zoom slider below it, a tip banner above the panel (once per session in portrait, Info in the
+- Camera screen (APP-2642, v1.20 look): live preview, Sound toggle top right (microphone icons; position deviates from the
+  spec's bottom-left, CTO), zoom slider below it, a tip banner above the panel (once per session in portrait, Info in the
   panel corner re-opens it), panel Lens | Shutter | ISO, bottom bar Photo | Video | Flip. No in-app Back button.
   "Reset to Recommended Settings" appears only when a value differs from the recommended set.
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
     such phones get 1x (no guessing).
   - Shutter: smooth 1/40..1/62 in 0.1 steps (fan RPM drifts: 1/49, 1/59), snaps to exactly 1/50 within +-0.4;
-    ticks 1/40 1/45 1/50 1/55 1/60 1/62 are labels only. ISO: phone minimum .. 200, default minimum.
+    ticks 1/40 1/45 1/50 1/55 1/60 are labels only (1/62 = end of the track).
+  - Lens tab always on the back camera; without a wide lens 0.5x is disabled with "Not available on this phone". ISO: phone minimum .. 200, default minimum.
   - Look: the v1.20 visual design (glass panel, tabs with values, white Photo shutter, captions); APP-2642 changed
     the behaviour, not the style.
   - Reset to Recommended Settings: Wide (if any), 1/50, lowest ISO.

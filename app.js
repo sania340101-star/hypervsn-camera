@@ -24,7 +24,7 @@ const UNITS_PER_S = 10000;   // exposureTime is in 100 microsecond units: 1/50 s
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 // shutter: smooth 1/40..1/62 in 0.1 steps (fan RPM drifts: 1/49, 1/59 are needed), snaps to exactly 1/50 within +-0.4;
 // the stops 1/40 1/45 1/50 1/55 1/60 1/62 are notches/labels only
-const SHUTTER_DEF = 50, SHUTTER_STOPS = [40, 45, 50, 55, 60, 62];
+const SHUTTER_DEF = 50, SHUTTER_STOPS = [40, 45, 50, 55, 60];   // labels (1/62 is the end of the range, no label)
 const ISO_MAX = 200;                 // APP-2642: ISO from the phone's minimum up to 200
 
 const video = $('#preview');
@@ -731,14 +731,6 @@ const zlabel = z => `${(+z * zoomScale()).toFixed(1).replace(/\.0$/, '')}x`;
 function zoomLabels() {
   const r = $('#zoomRange');
   setOut('#zoomMax', zlabel(r.max)); setOut('#zoomMin', zlabel(r.min)); setOut('#zoomVal', zlabel(r.value));
-  // tick dots at 0.5x / 1x / 2x (lens terms) where they fall inside this camera's range
-  const lo = +r.min, hi = +r.max, dots = $('#zoomDots');
-  dots.textContent = '';
-  for (const x of [0.5, 1, 2]) {
-    const z = x / zoomScale();
-    if (z < lo - 1e-6 || z > hi + 1e-6 || hi <= lo) continue;
-    const d = document.createElement('i'); d.style.setProperty('--p', String((z - lo) / (hi - lo))); dots.append(d);
-  }
 }
 // Reset to Recommended Settings shows only when something differs from the recommended set
 function renderReset() {
@@ -880,9 +872,12 @@ function setupLens(caps) {
     else lens = lensMode ? 'wide' : 'std';
   }
   if (lensMode === 'zoom' && lens !== null) { lens = (zoomSel ?? 1) < 0.95 ? 'wide' : 'std'; }
+  // the Lens tab is always there on the back camera; without a wide lens 0.5x is shown disabled with a note
   const has = !!lensMode;
-  $('#lensTab').hidden = !has;
-  if (has && !selTab) selTab = 'lensTab';   // the recommended first look: Lens open, Wide selected
+  $('#lensTab').hidden = false;
+  $('#lensWide').disabled = !has;
+  $('#lensNote').hidden = has;
+  if (!selTab) selTab = has ? 'lensTab' : 'shutterTab';   // recommended first look: Lens (Wide) when there is one
   renderLens();
 }
 function renderLens() {

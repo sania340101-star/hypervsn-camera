@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=25">
+  <link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
   <!-- 1. landing -->
@@ -48,19 +48,18 @@
     <div class="shimmer" aria-hidden="true"><span>Tuning camera</span></div>
     <span id="focusRing" class="focus-ring" aria-hidden="true"></span>
 
-    <div id="recTime" class="rec-time" role="timer" hidden><i aria-hidden="true"></i><span id="recClock">0:00</span><svg class="rt-mute" viewBox="0 0 24 24" role="img" aria-label="sound off"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9l5 6M21 9l-5 6"/></svg></div>
+    <div id="recTime" class="rec-time" role="timer" hidden><i aria-hidden="true"></i><span id="recClock">0:00</span><svg class="rt-mute" viewBox="0 0 24 24" role="img" aria-label="sound off"><path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5 2.2"/><path d="M18.5 11a6.5 6.5 0 0 1-.9 3.3M5.5 11a6.5 6.5 0 0 0 10.4 5.2M12 17.5V21M4 4l16 16"/></svg></div>
     <pre id="debug" class="debug" hidden></pre>
 
-    <!-- sound: top right like v1.20 (speaker on / speaker with x; off = red-tinted glass) -->
+    <!-- sound: top right like v1.20; microphone (it mutes the mic recording): mic on / crossed mic off, off = red-tinted glass -->
     <button id="soundBtn" class="icon-btn sound-btn" type="button" aria-pressed="true" aria-label="Sound on - tap to mute">
-      <svg class="s-on" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
-      <svg class="s-off" viewBox="0 0 24 24" style="display:none"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
+      <svg class="s-on" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+      <svg class="s-off" viewBox="0 0 24 24" style="display:none"><path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5 2.2"/><path d="M18.5 11a6.5 6.5 0 0 1-.9 3.3M5.5 11a6.5 6.5 0 0 0 10.4 5.2M12 17.5V21M4 4l16 16"/></svg>
     </button>
 
     <div id="zoomCtl" class="zoom" hidden>
       <span id="zoomMax" class="zoom-l" aria-hidden="true">2x</span>
       <div class="zoom-track">
-        <span id="zoomDots" class="zoom-dots" aria-hidden="true"></span>
         <input id="zoomRange" type="range" min="1" max="2" step="0.1" value="1" aria-label="Zoom">
         <output id="zoomVal" class="zoom-v" for="zoomRange">1x</output>
       </div>
@@ -90,12 +89,13 @@
             <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens, 0.5 times">0.5x</button>
             <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens, 1 times">1x</button>
           </div>
+          <p id="lensNote" class="lens-note" hidden>0.5x: Not available on this phone</p>
         </div>
         <div id="shutterCtl" class="ctl sel" role="tabpanel" aria-label="Shutter">
           <div class="ctl-head"><output id="shutterVal" class="ctl-cur" for="shutterRange">1/50</output></div>
           <div class="hslider detents">
             <input id="shutterRange" type="range" min="40" max="62" step="0.1" value="50" data-default="50" aria-label="Shutter speed" aria-valuetext="1/50 second">
-            <div class="marks" aria-hidden="true"><i style="--p:0">1/40</i><i style="--p:.2273">1/45</i><i class="def" style="--p:.4545">1/50</i><i style="--p:.6818">1/55</i><i style="--p:.9091">1/60</i><i style="--p:1">1/62</i></div>
+            <div class="marks" aria-hidden="true"><i style="--p:0">1/40</i><i style="--p:.2273">1/45</i><i class="def" style="--p:.4545">1/50</i><i style="--p:.6818">1/55</i><i style="--p:.9091">1/60</i></div>
           </div>
         </div>
         <div id="isoCtl" class="ctl" role="tabpanel" aria-label="ISO">
@@ -216,6 +216,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>

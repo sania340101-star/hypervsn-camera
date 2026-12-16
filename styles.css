@@ -263,7 +263,9 @@ h1 .grad {
 
 /* recording timer: the v1.20 red pill, now top centre (no top bar) */
 .rec-time {
-  position: absolute; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); z-index: 3;
+  /* centred on the viewport without a transform: the pop entry animation ends at transform: none, which used to cancel
+     a translateX(-50%) and push the pill right of centre (seen on a Samsung) */
+  position: absolute; left: 0; right: 0; width: max-content; margin: 0 auto; top: calc(12px + var(--safe-t)); z-index: 3;
   display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px; border-radius: var(--r-pill);
   background: var(--rec); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 15px;
   box-shadow: 0 4px 14px rgba(229, 72, 77, .45);
@@ -310,9 +312,6 @@ h1 .grad {
 @keyframes zoomIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 .zoom-l { font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; padding: 3px 0; }
 .zoom-track { position: relative; width: 44px; height: var(--zoom-h, 130px); }
-/* tick dots at 0.5x / 1x / 2x (positions set by app.js) */
-.zoom-dots { position: absolute; inset: 0; pointer-events: none; }
-.zoom-dots i { position: absolute; left: 50%; top: calc(13px + (100% - 26px) * (1 - var(--p))); width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, .55); }
 .zoom .zoom-track input[type="range"] {
   position: absolute; left: 50%; top: 50%; width: var(--zoom-h, 130px); transform: translate(-50%, -50%) rotate(-90deg);
 }
@@ -405,6 +404,8 @@ h1 .grad {
 .seg button:active { transform: scale(.95); }
 .seg button[aria-pressed="true"] { background: var(--brand-d); border-color: transparent; box-shadow: 0 6px 18px rgba(66, 11, 186, .45), inset 0 1px 0 rgba(255, 255, 255, .2); }
 .seg button[hidden] { display: none; }
+.seg button[disabled] { opacity: .4; pointer-events: none; }
+.lens-note { margin: 2px 34px 0; text-align: center; font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, .72); }
 
 .tabs { display: flex; gap: 6px; margin-top: 8px; padding: 4px; border-radius: 16px; background: rgba(255, 255, 255, .06); }
 .tab {
@@ -441,6 +442,7 @@ h1 .grad {
 #camera.on .controls > :nth-child(2) { animation-delay: 60ms; }
 #camera.on .controls > :nth-child(3) { animation-delay: 140ms; }
 .cbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.controls > .cbtn:not(:nth-child(2)) { width: 72px; }   /* equal side slots: Record/Stop sits exactly in the centre */
 .cap { font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 .icon-btn.ghost + .cap { visibility: hidden; }
 .shot-btn {
