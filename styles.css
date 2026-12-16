@@ -532,7 +532,9 @@ h1 .grad {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-evenly;
   padding: 28px calc(12px + var(--safe-r)) calc(18px + var(--safe-b)) calc(12px + var(--safe-l));
   background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .6));
+  pointer-events: none;   /* its 28 px top padding overlapped the lower part of the lens pills: only the buttons take touches */
 }
+.controls > * { pointer-events: auto; }
 .sound-btn { position: absolute; z-index: 3; top: calc(12px + var(--safe-t)); right: calc(12px + var(--safe-r)); width: 44px; height: 44px; }
 .sound-btn svg { width: 22px; height: 22px; }
 .sound-btn.off { background: rgba(232, 76, 82, .45); border-color: rgba(255, 255, 255, .25); }

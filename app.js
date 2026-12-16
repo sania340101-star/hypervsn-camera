@@ -111,13 +111,13 @@ function stopCamera() {
   releaseWake();
 }
 
-// lens event log for testers (press and hold Info): the last 15 lens-related events with ms timestamps
+// lens event log for testers (press and hold Info): the last 30 lens-related events with ms timestamps
 const lensLog = [];
 window.__hvLensLog = lensLog;   // read by automated tests
 const short = id => (id ? String(id).slice(0, 6) : '-');
 function logL(msg) {
   lensLog.push(`${String(Math.round(performance.now())).padStart(7)} ${msg}`);
-  if (lensLog.length > 15) lensLog.shift();
+  if (lensLog.length > 30) lensLog.shift();
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // opening a camera right after closing another one can fail for a moment on Android ("could not start video source"):
@@ -786,7 +786,7 @@ function paintRanges() {
   });
 }
 // A finger tap that slides 10-20 px is taken by the browser as a swipe and no click fires. Pills and tabs therefore act
-// on pointerup when the finger goes up inside the element it went down on (slide <= 30 px); the click that may follow
+// on pointerup when the finger goes up inside the element it went down on (slide <= 20 px); the click that may follow
 // is ignored for 500 ms (keyboard clicks still act).
 function onTap(root, sel, act, tag) {
   let down = null, lastAct = 0;
@@ -801,9 +801,9 @@ function onTap(root, sel, act, tag) {
     const r = d.el.getBoundingClientRect(), pad = 6;
     const inside = e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
     const dist = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-    if (!inside || dist > 30) { logL(`pointerup no-act ${tag} (${inside ? 'slide ' + Math.round(dist) + ' px' : 'left the button'})`); return; }
+    if (!inside || dist > 20) { logL(`pointerup no-act ${tag} (${inside ? 'slide ' + Math.round(dist) + ' px' : 'left the button'})`); return; }
     lastAct = Date.now();
-    logL(`pointerup act ${tag} ${d.el.dataset.cam ? short(d.el.dataset.cam) : d.el.id}`);
+    logL(`pointerup act ${tag} ${pillTag(d.el)}`);
     act(d.el);
   });
   root.addEventListener('click', e => {
@@ -1108,7 +1108,29 @@ function listTele() {
   const t = backCams.filter(d => { const c = camCaps[d.deviceId]; return d.deviceId !== mainId && c && c.ff === false && c.fd && c.fd[0] >= Math.max(0.2, m.fd[0] * 2.5) && c.fd[1] >= m.fd[1] * 0.8; });
   return t.length === 1 ? t[0].deviceId : null;
 }
-const listWide = listUltra;   // the recommended start (spec: Wide) = the ultra-wide, only when identified
+// The lens map (order + label per deviceId) is built from the evidence and FROZEN once the probe has run (stored per
+// phone): positions and labels never change under the finger afterwards (a late relabel / reorder put "0.6x" where
+// "1x" had been). Before the probe it follows the evidence so far.
+const MAP_KEY = 'hvLensMap';
+let lensMap = null;
+function buildLensMap() {
+  const order = lensOrder(), names = {};
+  order.forEach((d, i) => { names[d.deviceId] = camName(d, i); });
+  return { sig: camSig(), order: order.map(d => d.deviceId), names };
+}
+function getLensMap() {
+  const sig = camSig();
+  if (lensMap && lensMap.sig === sig) return lensMap;
+  try {
+    const m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null');
+    if (m && m.sig === sig && m.order.length === backCams.length && m.order.every(id => backCams.some(d => d.deviceId === id))) return (lensMap = m);
+  } catch (e) { /* none stored */ }
+  const m = buildLensMap();
+  if (camCaps.__probed === sig) { lensMap = m; try { localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch (e) { /* this session only */ } }
+  return m;
+}
+// the recommended start (spec: Wide) = the camera the map calls "0.6x", only when identified
+function listWide() { const m = getLensMap(); return m.order.find(id => m.names[id] === '0.6x') || null; }
 // pills ordered by focal length: ultra-wide, main, tele, then the unknown ones as listed
 function lensOrder() {
   const u = listUltra(), m = listMain(), t = listTele();
@@ -1119,21 +1141,20 @@ const camName = (d, n) => (d.deviceId === listUltra() ? '0.6x' : d.deviceId === 
 // the pills are built once per camera list and only updated afterwards (a rebuild between touch-down and the click
 // would swallow the tap)
 function renderLensList() {
-  const box = $('#lensList'), now = curCam(), cur = pendingCam || now, cams = lensOrder();
-  const key = cams.map(d => d.deviceId).join('|');
+  const box = $('#lensList'), now = curCam(), cur = pendingCam || now, map = getLensMap();
+  const key = map.order.map(id => `${id}=${map.names[id]}`).join('|');
   if (box.dataset.key !== key) {
-    logL(`pills built (${backCams.length})`);
+    logL(`pills built (${map.order.map(id => map.names[id]).join(' / ')})${pointerDown ? ' WHILE TOUCHING' : ''}`);
     box.textContent = '';
-    cams.forEach(d => {
-      const b = document.createElement('button'); b.type = 'button'; b.dataset.cam = d.deviceId;
-      b.append(document.createElement('span')); box.append(b);
+    map.order.forEach(id => {   // deviceId and label set together, from the map only
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.cam = id;
+      const sp = document.createElement('span'); sp.textContent = map.names[id]; b.append(sp); box.append(b);
     });
     box.dataset.key = key;
   }
-  box.style.setProperty('--k', String(backCams.length));
+  box.style.setProperty('--k', String(map.order.length));
   [...box.children].forEach((b, i) => {
-    const d = cams[i], name = camName(d, i);
-    if (b.firstChild.textContent !== name) b.firstChild.textContent = name;
+    const d = { deviceId: b.dataset.cam }, name = map.names[b.dataset.cam];
     b.setAttribute('aria-label', name === '1x' ? 'Main camera' : name === '0.6x' ? 'Ultra-wide camera' : name === 'Tele' ? 'Telephoto camera' : `Back camera ${i + 1}`);
     b.setAttribute('aria-pressed', String(d.deviceId === cur));
     b.classList.toggle('busy', d.deviceId === pendingCam && pendingCam !== now);
@@ -1141,10 +1162,21 @@ function renderLensList() {
 }
 // one delegated click listener on the stable container (the pills are never swapped between touch-down and click)
 onTap($('#lensList'), 'button[data-cam]', b => selectCam(b.dataset.cam), 'lens');
+const pillTag = b => (b ? `${(b.textContent || '').trim() || b.id}${b.dataset.cam ? ' ' + short(b.dataset.cam) : ''}` : 'gap');
 ['pointerdown', 'click'].forEach(ev => ['#lensList', '#lensPair'].forEach(sel => $(sel).addEventListener(ev, e => {
   const b = e.target.closest && e.target.closest('button');
-  logL(`${ev} ${b ? (b.dataset.cam ? short(b.dataset.cam) : b.id) : 'gap'} on ${e.target.tagName.toLowerCase()}${e.pointerType ? ' ' + e.pointerType : ''}${e.defaultPrevented ? ' PREVENTED' : ''}`);
+  logL(`${ev} ${pillTag(b)} on ${e.target.tagName.toLowerCase()}${e.pointerType ? ' ' + e.pointerType : ''}${e.defaultPrevented ? ' PREVENTED' : ''}`);
 }, true)));
+// every touch on the camera screen (capture phase): target and what is really under the finger
+const elPath = el => (el ? `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.classList && el.classList.length ? '.' + el.classList[0] : ''}` : 'none');
+let pointerDown = false;
+['pointerdown', 'pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => {
+  pointerDown = ev === 'pointerdown';
+  if (current !== 'camera') return;
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const b = hit && hit.closest && hit.closest('#lensList button, #lensPair button, #manual .tab');
+  logL(`doc ${ev.replace('pointer', 'p')} ${elPath(e.target)} @${Math.round(e.clientX)},${Math.round(e.clientY)} hit ${elPath(hit)}${b ? ' [' + pillTag(b) + ']' : ''}`);
+}, true));
 // a tap always counts: selected at once; if the camera is still (re)starting the switch is queued, never dropped
 function selectCam(id) {
   if (recorder) { logL('switch ignored: recording'); return; }

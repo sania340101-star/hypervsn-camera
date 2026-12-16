@@ -28,7 +28,10 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   zoom / max size.
 - Taps on the lens pills, the 0.5x / 1x pair and the Lens / Shutter / ISO tabs act on pointerup inside the same element
   (a 10-25 px finger slide still counts; touch-action none there), the following click is ignored as a duplicate;
-  pills have 48 px hit areas without dead gaps. Lens log: pointerup act / click acted / click ignored (dup).
+  pills have 48 px hit areas without dead gaps (slide tolerance 20 px). The bottom bar container passes touches through
+  (only its buttons take them; its top padding used to cover the lower part of the pills). The lens map (pill order +
+  label per deviceId) is frozen per phone once the probe has run. Lens log (30 lines): every touch on the camera screen
+  with target and the element under the finger, pointerup act / no-act, click acted / ignored (dup), pills built.
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
