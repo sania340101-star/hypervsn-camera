@@ -491,6 +491,9 @@ h1 .grad {
 .seg button[aria-disabled="true"] { opacity: .38; }
 .seg.list { grid-template-columns: repeat(var(--k, 3), minmax(0, 96px)); gap: 8px; }
 .seg[hidden] { display: none; }
+/* a lens switch in progress: the pill is selected at once, a small spinner until the camera is open */
+.seg button.busy span::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 6px; vertical-align: -1px;
+  border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
 /* tooltip over the unavailable 0.5x pill */
 .tip {
   position: absolute; z-index: 3; left: 6px; bottom: 54px; padding: 6px 10px; border-radius: 10px; background: rgba(12, 12, 22, .86); color: #fff;

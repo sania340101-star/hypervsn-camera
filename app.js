@@ -110,6 +110,17 @@ function stopCamera() {
   releaseWake();
 }
 
+// opening a camera right after closing another one can fail for a moment on Android ("could not start video source")
+async function gum(c) {
+  for (let i = 0; ; i++) {
+    try { return await navigator.mediaDevices.getUserMedia(c); }
+    catch (e) {
+      if (i < 2 && (e.name === 'NotReadableError' || e.name === 'AbortError' || e.name === 'TrackStartError')) { await new Promise(r => setTimeout(r, 350)); continue; }
+      throw e;
+    }
+  }
+}
+let camRetry = 0;
 function startCamera() {
   if (starting) return starting;
   $('#flipBtn').disabled = true;
@@ -122,14 +133,16 @@ function startCamera() {
       await findLenses();
       if (wideId) { lens = 'wide'; lensMode = 'device'; lensId = wideId; }
     }
+    // once per phone: open each back camera briefly to learn what it is (names the lens pills); camera closed meanwhile
+    if (facing === 'environment') { if (!backCams.length) await findLenses(); if (needProbe()) await probeCams(); }
     try {
       const where = lensId ? { deviceId: { exact: lensId } } : { facingMode: { ideal: facing } };
       const v = { ...where, ...SIZE, frameRate: { ideal: FPS } };
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: v }); }
-      catch (ea) { if (ea.name === 'OverconstrainedError') throw ea; stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); }   // mic refused or missing: video only
+      try { stream = await gum({ audio: AUDIO, video: v }); }
+      catch (ea) { if (ea.name === 'OverconstrainedError') throw ea; stream = await gum({ audio: false, video: v }); }   // mic refused or missing: video only
     } catch (e) {
       if (e.name !== 'OverconstrainedError') return blocked(e.name);
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing } }); }
+      try { stream = await gum({ audio: false, video: { facingMode: facing } }); }
       catch (e2) { return blocked(e2.name); }
     }
     track = stream.getVideoTracks()[0];
@@ -151,7 +164,13 @@ function startCamera() {
     await tune();
   })().finally(() => {
     starting = null; $('#flipBtn').disabled = false;
-    if (restartLens) { restartLens = false; startCamera(); }   // the default Wide lens is its own camera: reopen on it
+    // the browser handed another camera than the one asked for (it was still busy): one more try
+    if (!restartLens && lensId && stream && curCam() && curCam() !== lensId && camRetry < 1) { camRetry++; restartLens = true; }
+    // first ever start (no camera names before the permission): reopen once so the probe can run
+    if (!restartLens && stream && facing === 'environment' && lensMode !== 'zoom' && lensMode !== 'device' && needProbe()) restartLens = true;
+    if (restartLens) { restartLens = false; setTimeout(startCamera, 0); return; }   // a queued lens switch / the default Wide camera
+    camRetry = 0;
+    if (pendingCam) { pendingCam = null; if (lensMode === 'list') renderLensList(); }
   });
   return starting;
 }
@@ -934,9 +953,43 @@ const CAMS_KEY = 'hvCamCaps';
 let camCaps = {};
 try { camCaps = JSON.parse(localStorage.getItem(CAMS_KEY) || '{}') || {}; } catch (e) { camCaps = {}; }
 let listSel = null;   // the chosen back camera in list mode (null = the browser's main back camera)
+let pendingCam = null;   // a lens pill tapped while the camera (re)starts: shown selected at once, switched when free
 const curCam = () => settings().deviceId || '';
+const SAMSUNG = /SM-[A-Z0-9]|Samsung/i.test(navigator.userAgent);
+const camSig = () => backCams.map(d => d.label).sort().join('|');
+function needProbe() {
+  return facing === 'environment' && !wideId && backCams.length >= 2 && backCams.every(d => d.label) && camCaps.__probed !== camSig();
+}
+// a getUserMedia that gives up after ms (a late stream is closed at once)
+function gumWithin(c, ms) {
+  return new Promise((res, rej) => {
+    let late = false;
+    const t = setTimeout(() => { late = true; rej(new Error('probe timeout')); }, ms);
+    navigator.mediaDevices.getUserMedia(c).then(s => { if (late) s.getTracks().forEach(x => x.stop()); else { clearTimeout(t); res(s); } },
+      e => { if (!late) { clearTimeout(t); rej(e); } });
+  });
+}
+// open every back camera once (small size, no sound), read its capabilities, close it; ~2 s at most, never fatal
+async function probeCams() {
+  const t0 = Date.now();
+  for (const d of backCams) {
+    if (Date.now() - t0 > 2000) break;
+    let s = null;
+    try {
+      s = await gumWithin({ audio: false, video: { deviceId: { exact: d.deviceId }, width: { ideal: 640 }, height: { ideal: 480 } } }, 900);
+      const t = s.getVideoTracks()[0];
+      storeCaps(d.deviceId, t && t.getCapabilities ? t.getCapabilities() : {});
+    } catch (e) { /* busy / refused / slow: this camera stays unknown */ }
+    finally { if (s) s.getTracks().forEach(x => x.stop()); }
+  }
+  camCaps.__probed = camSig();
+  try { localStorage.setItem(CAMS_KEY, JSON.stringify(camCaps)); } catch (e) { /* this session only */ }
+}
 function rememberCam(caps) {
   const id = curCam(); if (!id || facing !== 'environment') return;
+  storeCaps(id, caps);
+}
+function storeCaps(id, caps) {
   const fm = caps.focusMode || [], fd = caps.focusDistance;
   const af = fm.some(m => m === 'continuous' || m === 'single-shot' || m === 'manual');
   camCaps[id] = {
@@ -946,33 +999,65 @@ function rememberCam(caps) {
   };
   try { localStorage.setItem(CAMS_KEY, JSON.stringify(camCaps)); } catch (e) { /* private mode: this session only */ }
 }
+// Tele: an autofocus camera whose nearest focus is clearly farther than the main camera's (tele lenses focus far)
+function listTele() {
+  const main = stdId && camCaps[stdId];
+  if (!main || !main.fd) return null;
+  const t = backCams.filter(d => d.deviceId !== stdId && camCaps[d.deviceId] && camCaps[d.deviceId].ff === false && camCaps[d.deviceId].fd
+    && camCaps[d.deviceId].fd[0] >= Math.max(0.2, main.fd[0] * 2.5));
+  return t.length === 1 ? t[0].deviceId : null;
+}
+// Wide: a fixed-focus camera next to an autofocus main one; fallback hint for Samsung with exactly two back cameras
+// (Chrome lists the main and the ultra-wide there; the tele is not exposed) when the other one is not a tele
 function listWide() {
   const main = stdId && camCaps[stdId];
-  if (!main || main.ff !== false) return null;
-  const ff = backCams.filter(d => d.deviceId !== stdId && camCaps[d.deviceId] && camCaps[d.deviceId].ff === true);
-  return ff.length === 1 ? ff[0].deviceId : null;
+  if (!stdId) return null;
+  if (main && main.ff === false) {
+    const ff = backCams.filter(d => d.deviceId !== stdId && camCaps[d.deviceId] && camCaps[d.deviceId].ff === true);
+    if (ff.length === 1) return ff[0].deviceId;
+    if (ff.length > 1) return null;
+  }
+  if (SAMSUNG && backCams.length === 2) {
+    const o = backCams.find(d => d.deviceId !== stdId);
+    if (o && o.deviceId !== listTele()) return o.deviceId;
+  }
+  return null;
 }
-const camName = (d, i) => (d.deviceId === stdId ? '1x' : d.deviceId === listWide() ? 'Wide' : `Cam ${i + 1}`);
+const camName = (d, i) => (d.deviceId === stdId ? '1x' : d.deviceId === listWide() ? 'Wide' : d.deviceId === listTele() ? 'Tele' : `Lens ${i + 1}`);
+// the pills are built once per camera list and only updated afterwards (a rebuild between touch-down and the click
+// would swallow the tap)
 function renderLensList() {
-  const box = $('#lensList'), cur = curCam();
+  const box = $('#lensList'), now = curCam(), cur = pendingCam || now;
+  const key = backCams.map(d => d.deviceId).join('|');
+  if (box.dataset.key !== key) {
+    box.textContent = '';
+    backCams.forEach(d => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.cam = d.deviceId;
+      b.append(document.createElement('span')); box.append(b);
+    });
+    box.dataset.key = key;
+  }
   box.style.setProperty('--k', String(backCams.length));
-  box.textContent = '';
-  backCams.forEach((d, i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.dataset.cam = d.deviceId;
-    const name = camName(d, i);
+  [...box.children].forEach((b, i) => {
+    const d = backCams[i], name = camName(d, i);
+    if (b.firstChild.textContent !== name) b.firstChild.textContent = name;
+    b.setAttribute('aria-label', name === '1x' ? 'Main camera' : name === 'Wide' ? 'Wide camera' : name === 'Tele' ? 'Telephoto camera' : `Back camera ${i + 1}`);
     b.setAttribute('aria-pressed', String(d.deviceId === cur));
-    b.setAttribute('aria-label', name === '1x' ? 'Main camera' : name === 'Wide' ? 'Wide camera' : `Back camera ${i + 1}`);
-    const sp = document.createElement('span'); sp.textContent = name; b.append(sp);
-    box.append(b);
+    b.classList.toggle('busy', d.deviceId === pendingCam && pendingCam !== now);
   });
 }
 $('#lensList').addEventListener('click', e => { const b = e.target.closest('button[data-cam]'); if (b) selectCam(b.dataset.cam); });
+// a tap always counts: selected at once; if the camera is still (re)starting the switch is queued, never dropped
 function selectCam(id) {
-  if (starting || recorder || id === curCam()) return;
+  if (recorder) return;
+  if (id === (pendingCam || curCam())) return;
   listSel = id === stdId ? null : id;
   lensId = listSel; zoomSel = null;   // zoom ranges differ per camera
-  startCamera();
+  lens = id === listWide() ? 'wide' : 'std';
+  pendingCam = id; camRetry = 0;
+  renderLensList();
+  buzz(6);
+  if (starting) restartLens = true; else startCamera();
 }
 
 async function findLenses() {
@@ -991,7 +1076,7 @@ function setupLens(caps) {
   else if (!lensMode && backCams.length >= 2) lensMode = 'list';
   if (lensMode === 'list') {
     const w = listWide(), cur = curCam();
-    if (lens === null && w && cur !== w) { lens = 'wide'; listSel = lensId = w; zoomSel = null; restartLens = true; }
+    if (lens === null && w && cur !== w) { lens = 'wide'; listSel = lensId = w; zoomSel = null; restartLens = true; pendingCam = w; }   // shown as the coming lens at once
     else lens = w && cur === w ? 'wide' : 'std';
   } else if (lens === null) {
     if (lensMode === 'device' && wideId && lensId !== wideId) { lens = 'wide'; lensId = wideId; zoomSel = null; restartLens = true; }
@@ -1019,10 +1104,10 @@ function renderLens() {
   $('#lensStd').setAttribute('aria-pressed', String(lens !== 'wide'));
 }
 function selectLens(v) {
-  if (starting || recorder || !lensMode || v === lens) return;
+  if (recorder || !lensMode || v === lens) return;
   lens = v; renderLens();
   if (lensMode === 'zoom') setZoom(v === 'wide' ? wideZoom : 1);
-  else { lensId = v === 'wide' ? wideId : stdId; zoomSel = null; startCamera(); }   // zoom ranges differ per lens
+  else { lensId = v === 'wide' ? wideId : stdId; zoomSel = null; if (starting) restartLens = true; else startCamera(); }   // queued while starting
 }
 $('#lensWide').addEventListener('click', () => {
   if ($('#lensWide').getAttribute('aria-disabled') === 'true') { showLensTip(); return; }

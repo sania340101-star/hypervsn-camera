@@ -16,9 +16,11 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   "changed" dots, value + slider per tab, Info in the tab row; "Reset to Default" above it (only when something
   differs, hidden while recording). Lens opens first; the wide pill shows the real minimum (0.6x on Samsung).
 - Several back cameras without a wide hint (Samsung Chrome: "camera2 N, facing back", zoom min 1): the Lens tab shows one
-  pill per back camera (like the v1.20 lens chip). Each camera's capabilities are remembered on the phone when opened;
-  a fixed-focus camera next to an autofocus main one is named "Wide" and becomes the recommended start. The tester
-  panel lists every back camera with focus / zoom / max size.
+  pill per back camera (like the v1.20 lens chip). Once per phone the back cameras are opened briefly (~2 s at most,
+  cached in localStorage by the camera list) to read their capabilities: "1x" = the main camera, "Wide" = fixed focus
+  next to an autofocus main one (Samsung with two back cameras: the second one), "Tele" = clearly farther nearest
+  focus, else "Lens N". Wide is the recommended start. A pill tap is shown at once (spinner) and queued while the
+  camera starts; a busy camera is retried. The tester panel lists every back camera with focus / zoom / max size.
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
