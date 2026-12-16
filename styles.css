@@ -488,20 +488,22 @@ h1 .grad {
 .ends i:last-child { right: 0; }
 
 /* lens: two pills filling the row, 44 px hit, 34 px visual */
-.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 96px)); justify-content: center; gap: 10px; height: 52px; align-items: center; }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 106px)); justify-content: center; gap: 0; height: 52px; align-items: center; }
 .seg button {
-  position: relative; height: 44px; padding: 0; border: 0; background: transparent; color: #fff;
+  position: relative; height: 48px; padding: 0; border: 0; background: transparent; color: #fff;
   font: 700 14px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums;
 }
 .seg button::before {
-  content: ""; position: absolute; inset: 5px 0; border-radius: 17px; background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .14);
+  content: ""; position: absolute; inset: 7px 5px; border-radius: 17px; background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .14);
   transition: transform .12s var(--ease-out), background-color var(--t);
 }
 .seg button span { position: relative; }
 .seg button:active::before { transform: scale(.95); }
 .seg button[aria-pressed="true"]::before { background: rgba(74, 47, 208, .85); border-color: transparent; box-shadow: 0 3px 10px rgba(66, 11, 186, .30); }
 .seg button[aria-disabled="true"] { opacity: .38; }
-.seg.list { grid-template-columns: repeat(var(--k, 3), minmax(0, 96px)); gap: 8px; }
+.seg.list { grid-template-columns: repeat(var(--k, 3), minmax(0, 106px)); gap: 0; }
+/* taps act on pointerup: no browser pan / swipe may start on the pills or tabs (that cancelled the click) */
+#camera .seg, #camera .seg button, #camera .tabs, #camera .tab { touch-action: none; }
 .seg[hidden] { display: none; }
 /* a lens switch in progress: the pill is selected at once, a small spinner until the camera is open */
 .seg button.busy span::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 6px; vertical-align: -1px;

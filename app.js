@@ -113,6 +113,7 @@ function stopCamera() {
 
 // lens event log for testers (press and hold Info): the last 15 lens-related events with ms timestamps
 const lensLog = [];
+window.__hvLensLog = lensLog;   // read by automated tests
 const short = id => (id ? String(id).slice(0, 6) : '-');
 function logL(msg) {
   lensLog.push(`${String(Math.round(performance.now())).padStart(7)} ${msg}`);
@@ -784,6 +785,35 @@ function paintRanges() {
     const h = r.closest('.hslider');
   });
 }
+// A finger tap that slides 10-20 px is taken by the browser as a swipe and no click fires. Pills and tabs therefore act
+// on pointerup when the finger goes up inside the element it went down on (slide <= 30 px); the click that may follow
+// is ignored for 500 ms (keyboard clicks still act).
+function onTap(root, sel, act, tag) {
+  let down = null, lastAct = 0;
+  root.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest(sel);
+    down = el && root.contains(el) ? { el, x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+  });
+  root.addEventListener('pointercancel', () => { if (down) logL(`pointercancel ${tag}`); down = null; });
+  root.addEventListener('pointerup', e => {
+    const d = down; down = null;
+    if (!d || e.pointerId !== d.id) return;
+    const r = d.el.getBoundingClientRect(), pad = 6;
+    const inside = e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+    const dist = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+    if (!inside || dist > 30) { logL(`pointerup no-act ${tag} (${inside ? 'slide ' + Math.round(dist) + ' px' : 'left the button'})`); return; }
+    lastAct = Date.now();
+    logL(`pointerup act ${tag} ${d.el.dataset.cam ? short(d.el.dataset.cam) : d.el.id}`);
+    act(d.el);
+  });
+  root.addEventListener('click', e => {
+    const el = e.target.closest && e.target.closest(sel);
+    if (!el || !root.contains(el)) return;
+    if (Date.now() - lastAct < 500) { logL(`click ignored (dup) ${tag}`); return; }
+    logL(`click acted ${tag}`);
+    act(el);
+  });
+}
 let selTab = null;   // the tab the user picked (kept across retunes and Retake)
 const visTabs = () => [...document.querySelectorAll('#manual .tab')].filter(t => !t.hidden);
 // compact panel: one sliding indicator (--n visible tabs, --i selected index), roving tabindex, content slides in from
@@ -816,7 +846,7 @@ function renderPanel() {
   const cur = selTab && document.getElementById(selTab);
   selectTab(cur && !cur.hidden ? cur : vis[0]);
 }
-$('#manual .tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) selectTab(t); });
+onTap($('#manual .tabs'), '.tab', t => selectTab(t), 'tab');
 $('#manual .tabs').addEventListener('keydown', e => {
   const vis = visTabs(), i = vis.indexOf(document.activeElement);
   if (i < 0) return;
@@ -1110,7 +1140,7 @@ function renderLensList() {
   });
 }
 // one delegated click listener on the stable container (the pills are never swapped between touch-down and click)
-$('#lensList').addEventListener('click', e => { const b = e.target.closest('button[data-cam]'); if (b) selectCam(b.dataset.cam); });
+onTap($('#lensList'), 'button[data-cam]', b => selectCam(b.dataset.cam), 'lens');
 ['pointerdown', 'click'].forEach(ev => ['#lensList', '#lensPair'].forEach(sel => $(sel).addEventListener(ev, e => {
   const b = e.target.closest && e.target.closest('button');
   logL(`${ev} ${b ? (b.dataset.cam ? short(b.dataset.cam) : b.id) : 'gap'} on ${e.target.tagName.toLowerCase()}${e.pointerType ? ' ' + e.pointerType : ''}${e.defaultPrevented ? ' PREVENTED' : ''}`);
@@ -1180,10 +1210,11 @@ function selectLens(v) {
   if (lensMode === 'zoom') setZoom(v === 'wide' ? wideZoom : 1);
   else { lensId = v === 'wide' ? wideId : stdId; zoomSel = null; beginSwitch(); if (starting) restartLens = true; else startCamera(); }   // queued while starting
 }
-$('#lensWide').addEventListener('click', () => {
+onTap($('#lensPair'), 'button', b => {
+  if (b.id === 'lensStd') { selectLens('std'); return; }
   if ($('#lensWide').getAttribute('aria-disabled') === 'true') { showLensTip(); return; }
   selectLens('wide');
-});
+}, 'pair');
 let lensTipT = null;
 function showLensTip() {
   $('#lensTip').hidden = false;
@@ -1191,7 +1222,6 @@ function showLensTip() {
 }
 function hideLensTip() { clearTimeout(lensTipT); const t = $('#lensTip'); if (t && !t.hidden) t.hidden = true; }
 document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('#lensWide')) hideLensTip(); }, true);
-$('#lensStd').addEventListener('click', () => selectLens('std'));
 
 // Reset to Recommended Settings: Wide lens (when the phone has it), 1/50, lowest ISO
 $('#resetBtn').addEventListener('click', () => {

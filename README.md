@@ -26,6 +26,9 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   frame) and queued while the camera starts; a busy camera is retried (3x, growing pause). The tester panel has a
   lens event log (taps, switch, getUserMedia request/result, retries, tune) and lists every back camera with focus /
   zoom / max size.
+- Taps on the lens pills, the 0.5x / 1x pair and the Lens / Shutter / ISO tabs act on pointerup inside the same element
+  (a 10-25 px finger slide still counts; touch-action none there), the following click is ignored as a duplicate;
+  pills have 48 px hit areas without dead gaps. Lens log: pointerup act / click acted / click ignored (dup).
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).
   - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
     wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
