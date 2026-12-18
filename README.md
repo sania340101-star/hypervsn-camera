@@ -5,8 +5,10 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
 
 - Android (Chrome / Chromium browsers): manual exposure 1/50 s (`exposureTime` 200, unit 100 us), lowest ISO, 30 fps.
   The applied constraint set is kept and re-applied every 3 s and at recording start, rotation and camera unmute
-  (`keep()`), because Android can fall back to auto exposure. If manual exposure does not apply, the user sees a
-  short warning above the settings panel.
+  (`keep()`), because Android can fall back to auto exposure. If the manual shutter has not applied for more than 2 s
+  without a break (read every 250 ms; a re-apply in progress restarts the count, so it never flashes), the user sees
+  "Manual shutter unavailable. Captured content may have stripes." above the panel; it hides as soon as it applies.
+  30 fps is asked as "ideal" in getUserMedia and every constraint set (also without manual exposure).
 - iPhone (all iOS browsers are WebKit): no manual exposure from the web, so the camera is locked to 25 fps (keeps the
   exposure long) and the landing page says so honestly. (The iOS App Clip is a separate native app.)
 - Camera screen (APP-2642, v1.20 look): live preview, Sound toggle top right (microphone icons; position deviates from the
@@ -14,14 +16,20 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   panel corner re-opens it), panel Lens | Shutter | ISO, bottom bar Photo | Video | Flip. No in-app Back button.
   Compact panel (v1.27, docs/camera-panel-compact-spec.md): fixed 112 px, name-only tabs with a sliding indicator and
   "changed" dots, value + slider per tab, Info in the tab row; "Reset to Default" above it (only when something
-  differs, hidden while recording). Lens opens first; the wide pill shows the real minimum (0.6x on Samsung).
-- Several back cameras without a wide hint (Samsung Chrome: "camera2 N, facing back", zoom min 1): the Lens tab shows one
-  pill per back camera (like the v1.20 lens chip). Once per phone the back cameras are opened briefly (~2 s at most,
-  cached in localStorage by the camera list) to read their capabilities. Names from evidence only: "1x" = Android
-  camera id 0 ("camera 0" / "camera2 0"); "0.6x" = another back camera with fixed focus or a short focus range
-  (Samsung ultra-wide 0.05-0.79 m vs main 0.10-4.79 m); "Tele" = clearly farther nearest focus; else "Lens N". The
-  default camera (facingMode environment) is not assumed to be the main one (on a Samsung it was the ultra-wide).
-  Pills in focal order; the ultra-wide is the recommended start only when identified. A pill tap is shown at once
+  differs, hidden while recording). Lens opens first on the back camera, Shutter on the front. Lens pills are named
+  "Wide" and "Standard" (v1.35); the zoom slider still shows the real minimum (0.6x on Samsung).
+- Settings per camera (v1.35): front and back keep their own Shutter, ISO, Zoom and open tab for the session (the back
+  also its lens). Flip restores the target camera's last values, a first use gets the defaults; Reset to Default and
+  changes touch only the current camera. The front camera has no zoom control (no slider, no pinch).
+- Several back cameras without a wide hint (Samsung Chrome: "camera2 N, facing back", zoom min 1): the Lens tab shows
+  two pills, "Wide" and "Standard", each bound to one back camera. Once per phone the back cameras are opened briefly
+  (~2 s at most, cached in localStorage by the camera list) to read their capabilities. Standard = Android camera id 0
+  ("camera 0" / "camera2 0"; without it the browser's default back camera unless it is the ultra-wide); Wide = another
+  back camera with fixed focus or a short focus range (Samsung ultra-wide 0.05-0.79 m vs main 0.10-4.79 m), or the only
+  other back camera when it is not identified as a telephoto (clearly farther nearest focus). Telephoto and further
+  lenses are not offered; without a Wide camera the Wide pill is dimmed ("Not available on this phone"). The default
+  camera (facingMode environment) is not assumed to be the main one (on a Samsung it was the ultra-wide). Default lens
+  = Wide when available, else Standard, decided after the probe. A pill tap is shown at once
   (spinner on the pill + the last frame frozen under a dark veil with "Switching lens..." until the new camera's first
   frame) and queued while the camera starts; a busy camera is retried (3x, growing pause). The tester panel has a
   lens event log (taps, switch, getUserMedia request/result, retries, tune) and lists every back camera with focus /
@@ -33,20 +41,20 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   label per deviceId) is frozen per phone once the probe has run. Lens log (30 lines): every touch on the camera screen
   with target and the element under the finger, pointerup act / no-act, click acted / ignored (dup), pills built.
 - Front camera: photos and videos are saved mirrored like the preview (video via a mirrored canvas stream + the mic).
-  - Lens: Wide 0.5x by default when the phone has it (the camera zooms below 1x, or a back camera labelled "ultra
-    wide"), otherwise 1x only and no Lens tab. Android Chrome often labels cameras only "camera2 N, facing back":
-    such phones get 1x (no guessing).
+  - Lens: Wide by default when the phone has it (the camera zooms below 1x, a back camera labelled "ultra wide", or
+    the probed back cameras above), otherwise Standard with Wide dimmed.
   - Shutter: smooth 1/40..1/62 in 0.1 steps (fan RPM drifts: 1/49, 1/59), snaps to exactly 1/50 within +-0.4;
     ticks 1/40 1/45 1/50 1/55 1/60 are labels only (1/62 = end of the track).
-  - Lens tab always on the back camera; without a wide lens 0.5x is disabled with "Not available on this phone". ISO: phone minimum .. 200, default minimum.
+  - Lens tab always on the back camera; without a wide lens Wide is disabled with "Not available on this phone". ISO: phone minimum .. 200, default minimum.
   - Look: the v1.20 visual design (glass panel, tabs with values, white Photo shutter, captions); APP-2642 changed
     the behaviour, not the style.
   - Reset to Recommended Settings: Wide (if any), 1/50, lowest ISO.
-  - Zoom: up to 2x of the Standard lens (Wide 0.5x..2x), static end labels, live value next to the thumb; pinch,
-    Flip and lens switches clamp to it; Flip keeps a custom zoom where the other camera supports it.
+  - Zoom (back camera only): up to 2x of the Standard lens (Wide 0.5x..2x), static end labels, live value next to the
+    thumb; pinch and lens switches clamp to it; each camera keeps its own zoom across Flip.
   - Sound is ON at every new session; muting stays for the session (Retake, Flip), not across visits.
   - Tap on the preview focuses there where the browser supports `pointsOfInterest`; the same call carries the manual
-    exposure set, which is re-applied afterwards.
+    exposure set (never exposureMode continuous/auto); if the focus reset the exposure it is re-applied at once
+    (checked after 0.3 s, re-applied again at 0.8 s and 2 s).
 - Video: MediaRecorder (mp4/avc1 where supported, else webm), 6 Mbps video + 128 kbps sound, up to 60 s (~46 MB),
   auto stop at 60 s. While recording only the timer, Stop (with a red progress ring) and zoom are shown.
   Before recording a rough storage check (`navigator.storage.estimate`, the browser quota, not the exact free space)
