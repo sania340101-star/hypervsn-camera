@@ -17,8 +17,8 @@ const maxRec = () => (window.__hvMaxRec > 0 ? window.__hvMaxRec : MAX_REC_S);
 // 60 s at 6 Mbps video + 128 kbps sound is ~46 MB: fine for the phone's memory and for sharing (was 8 Mbps x 20 s)
 const VIDEO_BPS = 6000000, AUDIO_BPS = 128000;
 // With manual exposure 1/50 s each frame already spans one full blade pass (750 RPM x 4 blades = 50 Hz), so the
-// frame rate does not matter for stripes: 30 fps (smooth, standard). Without manual exposure the 25 fps lock is the
-// lever that keeps the exposure long (iPhone web fallback).
+// frame rate does not matter for stripes: 30 fps (smooth, US standard), asked as "ideal" (never fails) on every Android
+// camera. iPhone web has no manual exposure: there the 25 fps lock is the lever that keeps the exposure long.
 const FPS = 30, FPS_AUTO = 25;
 const UNITS_PER_S = 10000;   // exposureTime is in 100 microsecond units: 1/50 s = 200
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
@@ -32,6 +32,16 @@ let stream = null, track = null, facing = 'environment', shutter = SHUTTER_DEF, 
 let recorder = null, chunks = [], recT0 = 0, recDur = 0, recTimer = null, wakeLock = null, stopAfterRec = false;
 let shot = null;   // { blob, url, name, kind, dur, done }
 let isoSel = null, zoomSel = null, zoomTouchedAt = 0;   // null = default (lowest ISO, current zoom)
+// Front and back keep their own Shutter, ISO, Zoom and open tab for this session (the back camera also its lens, which
+// the lens variables below only ever describe). Flip saves the current camera's values and restores the target's;
+// a camera used for the first time in the session gets the defaults; one camera never changes the other.
+const camState = {};
+function saveCamState() { camState[facing] = { shutter, isoSel, zoomSel, selTab }; }
+function loadCamState() {
+  const s = camState[facing];
+  shutter = s ? s.shutter : SHUTTER_DEF; isoSel = s ? s.isoSel : null; zoomSel = s ? s.zoomSel : null;
+  selTab = s ? s.selTab : facing === 'environment' ? 'lensTab' : 'shutterTab';   // back: Lens first; front: Shutter
+}
 // lens: 'wide' (0.5x) or 'std' (1x); null = not decided yet (the first back-camera start picks Wide when the phone has it).
 // Wide is either a zoom below 1 on the same camera (lensMode 'zoom') or its own ultra-wide back camera ('device').
 let lens = null, lensMode = null, lensId = null, wideId = null, stdId = null, wideZoom = 0.5, backCams = [], restartLens = false;
@@ -168,6 +178,7 @@ function startCamera() {
   starting = (async () => {
     const hadStream = !!stream;
     stopCamera();
+    badSince = 0; setWarn(false);   // a new camera: its own verdict
     logL(`start ${facing === 'user' ? 'front' : 'back'} lensId ${short(lensId)}${hadStream ? ' (after stop)' : ''}`);
     if (!window.isSecureContext) return blocked('insecure');
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return blocked('nosupport');
@@ -292,7 +303,7 @@ async function tuneRun(gen, t) {
   keepC = null;
   const caps = t.getCapabilities ? t.getCapabilities() : {};
   const canManual = !IS_IOS && caps.exposureMode && caps.exposureMode.includes('manual') && caps.exposureTime;
-  const want = canManual ? FPS : FPS_AUTO;
+  const want = canManual || !IS_IOS ? FPS : FPS_AUTO;
   const fps = caps.frameRate ? clamp(want, caps.frameRate) : want;
   let isManual = false;
   tuneVariant = '';
@@ -310,8 +321,8 @@ async function tuneRun(gen, t) {
     // so an unsupported one (ISO, fps) is skipped without dropping manual exposure.
     const variants = [
       ['full', { ...SIZE, frameRate: { ideal: fps }, advanced: [{ exposureMode: 'manual', exposureTime: et, ...iso, frameRate: fps, ...zoom }] }],
-      ['split', { advanced: [{ exposureMode: 'manual' }, { exposureTime: et }, iso, { frameRate: fps }, zoom].filter(o => Object.keys(o).length) }],
-      ['plain', { advanced: [{ exposureMode: 'manual', exposureTime: et }, zoom].filter(o => Object.keys(o).length) }],
+      ['split', { ...SIZE, frameRate: { ideal: fps }, advanced: [{ exposureMode: 'manual' }, { exposureTime: et }, iso, { frameRate: fps }, zoom].filter(o => Object.keys(o).length) }],
+      ['plain', { ...SIZE, frameRate: { ideal: fps }, advanced: [{ exposureMode: 'manual', exposureTime: et }, zoom].filter(o => Object.keys(o).length) }],
     ];
     // the form that worked last time goes first (slider moves then apply at once)
     const last = variants.findIndex(v => v[0] === goodVariant);
@@ -333,7 +344,7 @@ async function tuneRun(gen, t) {
     }
   }
   if (!isManual && !canManual) {
-    // iPhone (and Android without manual exposure): 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s
+    // iPhone: 25 fps is the only lever, it keeps the exposure at 1/25-1/50 s; Android without manual exposure: 30 fps
     const tries = IS_IOS ? [{ exact: fps }, { ideal: fps }] : [{ ideal: fps }];
     for (const fr of tries) {
       const c = { ...SIZE, frameRate: fr, ...(zoom.zoom != null ? { advanced: [zoom] } : {}) };
@@ -349,16 +360,29 @@ async function tuneRun(gen, t) {
   manual = isManual;
   setupControls(caps, canManual);
   renderStatus();
-  // some phones apply the exposure a few frames later: read the real values back again; the user warning is decided
-  // on the late read only (no flash of a warning while the camera settles)
+  // some phones apply the exposure a few frames later: read the real values back again (the warning itself is decided
+  // by judgeWarn() over time, see below)
   setTimeout(() => { if (gen === tuneGen) renderStatus(); }, 700);
-  setTimeout(() => { if (gen === tuneGen) renderStatus(true); }, 2000);
 }
 
 // Status for testers (debug panel: ?debug or press and hold Info); the user only sees a short warning when the
 // phone kept auto exposure (Android).
 let statusText = '', statusOk = false;
-function renderStatus(late = false) {
+// The warning shows only after the manual shutter has been off for WARN_AFTER_MS without a break (read every 250 ms);
+// a camera call in progress (slider move, tune, camera start) is no verdict and restarts the count, so a re-apply
+// never flashes it. It goes away on the first read where the shutter is applied.
+const WARN_AFTER_MS = 2000;
+let badSince = 0;
+function judgeWarn(ok) {
+  if (IS_IOS || ok) { badSince = 0; setWarn(false); return; }
+  if (tuning || retuneT || starting || !track) { badSince = 0; return; }
+  const now = performance.now();
+  if (!badSince) badSince = now;
+  else if (now - badSince >= WARN_AFTER_MS) setWarn(true);
+}
+setInterval(() => { if (track && current === 'camera') renderStatus(); }, 250);
+window.__hvWarnAfter = WARN_AFTER_MS;   // read by automated tests
+function renderStatus() {
   if (!track) return;
   const s = settings();
   const fps = s.frameRate ? Math.round(s.frameRate) : null;
@@ -376,8 +400,7 @@ function renderStatus(late = false) {
     ok = false;
   }
   statusText = text; statusOk = ok;
-  if (ok) setWarn(false);
-  else if (late && !IS_IOS) setWarn(true);
+  judgeWarn(ok);
   if (s.zoom != null && caps0().zoom && !retuneT && Date.now() - zoomTouchedAt > 2500) setOut('#zoomVal', zlabel(s.zoom));
   if (!$('#debug').hidden) $('#debug').textContent = debugText(s);
 }
@@ -393,7 +416,7 @@ function debugText(s) {
   return `${VERSION ? `HYPERVSN Camera ${VERSION}\n` : ''}${statusOk ? 'OK' : 'NOT APPLIED'}: ${statusText}\n` +
     `settings ${JSON.stringify(pick(s))}\ncaps ${JSON.stringify(pick(caps))}\n` +
     `manual ${manual} (${tuneVariant || '-'})  ios ${IS_IOS}  rec ${pickMime() || 'default'}\n` +
-    `lens ${lens || '-'} mode ${lensMode || '-'} wide ${wideId ? 'cam' : lensMode === 'zoom' ? wideZoom + 'x' : 'none'} zoom min ${caps.zoom ? caps.zoom.min : '-'}  back cams:\n${backCams.map(d => { const c = camCaps[d.deviceId]; return `  ${d.label || '?'}${d.deviceId === curCam() ? ' *' : ''}${d.deviceId === stdId ? ' main' : ''} ${c ? `focus ${c.ff === true ? 'fixed' : c.ff === false ? 'AF' : '?'}${c.fd ? ` ${c.fd[0]}-${c.fd[1]}` : ''} zoom ${c.z ? c.z.join('-') : '-'} max ${c.res ? c.res.join('x') : '-'}` : '(not opened yet)'}`; }).join('\n') || '  -'}\n` +
+    `lens ${lens || '-'} mode ${lensMode || '-'} wide ${wideId ? 'cam' : lensMode === 'zoom' ? wideZoom + 'x' : 'none'} zoom min ${caps.zoom ? caps.zoom.min : '-'}  back cams:\n${backCams.map(d => { const c = camCaps[d.deviceId]; return `  ${d.label || '?'}${d.deviceId === curCam() ? ' *' : ''}${d.deviceId === stdId ? ' default' : ''}${lensMode === 'list' && getLensMap().names[d.deviceId] ? ' = ' + getLensMap().names[d.deviceId] : ''} ${c ? `focus ${c.ff === true ? 'fixed' : c.ff === false ? 'AF' : '?'}${c.fd ? ` ${c.fd[0]}-${c.fd[1]}` : ''} zoom ${c.z ? c.z.join('-') : '-'} max ${c.res ? c.res.join('x') : '-'}` : '(not opened yet)'}`; }).join('\n') || '  -'}\n` +
     `pill selected ${pillSelected()}  live track ${short(curCam())} ${track ? track.label.slice(0, 26) : '-'}  pending ${short(pendingCam)}\n` +
     `lens log:\n${lensLog.join('\n') || '  -'}\n` +
     `storage free ~${freeBytes == null ? '?' : Math.round(freeBytes / 1e6) + ' MB'}\n${navigator.userAgent}`;
@@ -892,7 +915,7 @@ function zoomLabels() {
 function renderReset() {
   const isoMin = +$('#isoRange').min;
   const ch = {
-    lensTab: lensMode === 'list' ? !!stdId && curCam() !== (listWide() || stdId) : !!lensMode && lens !== 'wide',
+    lensTab: facing === 'environment' && (lensMode === 'list' ? !!mapStd() && curCam() !== (listWide() || mapStd()) : !!lensMode && lens !== 'wide'),
     shutterTab: shutter !== SHUTTER_DEF,
     isoTab: isoSel != null && isoSel > isoMin,
   };
@@ -923,7 +946,7 @@ function setupControls(caps, canManual) {
     r.setAttribute('aria-valuetext', `ISO ${r.value}${+r.value === lo ? ', recommended' : ''}`);
   }
   const zl = caps.zoom ? zoomLimits(caps) : null;
-  const zoomOk = !!(zl && zl.max > zl.min);
+  const zoomOk = facing === 'environment' && !!(zl && zl.max > zl.min);   // no zoom control on the front camera
   $('#zoomCtl').hidden = !zoomOk;
   if (zoomOk) {
     const r = $('#zoomRange'), s = settings();
@@ -1023,7 +1046,7 @@ $('#camera').addEventListener('touchend', e => { if (e.touches.length < 2) pinch
 // ---------- lens: Wide (the phone's real minimum: 0.5x, 0.6x on Samsung...) / Standard 1x ----------
 // zoom-based wide = the camera's minimum zoom rounded up to 0.1 (never below the camera's own minimum)
 const wideOf = caps => Math.max(0.5, Math.ceil(caps.zoom.min * 10 - 1e-6) / 10);
-const wideLabel = () => (lensMode === 'zoom' ? `${(+wideZoom).toFixed(1).replace(/\.0$/, '')}x` : '0.5x');
+const wideX = () => (lensMode === 'zoom' ? (+wideZoom).toFixed(1).replace(/\.0$/, '') : '0.5');
 // Wide = the same camera zoomed below 1x when it allows it, else a back camera the browser labels "ultra wide".
 // Android Chrome usually labels cameras only "camera2 N, facing back": without a zoom below 1x or such a label the
 // phone gets 1x only and the Lens tab is hidden (no guessing which unlabelled camera is the wide one).
@@ -1080,12 +1103,14 @@ function storeCaps(id, caps) {
   };
   try { localStorage.setItem(CAMS_KEY, JSON.stringify(camCaps)); } catch (e) { /* private mode: this session only */ }
 }
-// Naming from evidence only (real Samsung data: the camera opened by facingMode "environment" was the ULTRA-WIDE):
-// - main (1x) = the Android camera id 0 ("camera 0" / "camera2 0" in the label);
-// - ultra-wide (0.6x) = another back camera with fixed focus or a short focus range (focusDistance max < 1.5 m or
-//   < 40 % of the main's; Samsung ultra-wide 0.05-0.79 m vs main 0.10-4.79 m);
-// - tele = autofocus, nearest focus clearly farther than the main's;
-// - anything else: "Lens N". No guessing by order; the default camera is not assumed to be the main one.
+// Two pills only (v1.35): "Wide" and "Standard". Evidence (real Samsung data: the camera opened by facingMode
+// "environment" was the ULTRA-WIDE):
+// - Standard = the main camera: Android camera id 0 ("camera 0" / "camera2 0" in the label); without such a label the
+//   browser's default back camera when it is not the identified ultra-wide;
+// - Wide = another back camera with fixed focus or a short focus range (focusDistance max < 1.5 m or < 40 % of the
+//   main's; Samsung ultra-wide 0.05-0.79 m vs main 0.10-4.79 m); with exactly one other back camera, that one unless
+//   it is identified as a telephoto (autofocus, nearest focus clearly farther than the main's);
+// - telephoto and any further lenses are not offered. The default camera is not assumed to be the main one.
 const isId0 = d => /\bcamera2?\s*0\b/i.test(d.label);
 function listMain() {
   const z = backCams.filter(isId0);
@@ -1101,67 +1126,76 @@ function ultraBy(mainId) {
     && !(m && m.fd && camCaps[d.deviceId].fd && camCaps[d.deviceId].fd[1] >= m.fd[1] * 0.9 && camCaps[d.deviceId].ff !== true));
   return u.length === 1 ? u[0].deviceId : null;
 }
-function listUltra() { return ultraBy(listMain()); }
-function listTele() {
-  const mainId = listMain(), m = mainId && camCaps[mainId];
-  if (!m || !m.fd) return null;
-  const t = backCams.filter(d => { const c = camCaps[d.deviceId]; return d.deviceId !== mainId && c && c.ff === false && c.fd && c.fd[0] >= Math.max(0.2, m.fd[0] * 2.5) && c.fd[1] >= m.fd[1] * 0.8; });
-  return t.length === 1 ? t[0].deviceId : null;
+function listStd() {
+  const m = listMain(); if (m) return m;
+  const u = ultraBy(null);
+  if (stdId && stdId !== u && backCams.some(d => d.deviceId === stdId)) return stdId;
+  const d = backCams.find(x => x.deviceId !== u);
+  return d ? d.deviceId : null;
+}
+const isTele = (id, mainId) => {
+  const m = camCaps[mainId], c = camCaps[id];
+  return !!(m && m.fd && c && c.ff === false && c.fd && c.fd[0] >= Math.max(0.2, m.fd[0] * 2.5) && c.fd[1] >= m.fd[1] * 0.8);
+};
+function wideOfList(mainId) {
+  const u = ultraBy(mainId); if (u) return u;
+  const others = backCams.filter(d => d.deviceId !== mainId);
+  return others.length === 1 && !isTele(others[0].deviceId, mainId) ? others[0].deviceId : null;
 }
 // The lens map (order + label per deviceId) is built from the evidence and FROZEN once the probe has run (stored per
 // phone): positions and labels never change under the finger afterwards (a late relabel / reorder put "0.6x" where
 // "1x" had been). Before the probe it follows the evidence so far.
-const MAP_KEY = 'hvLensMap';
+const MAP_KEY = 'hvLensMap2';   // v1.35 names (Wide / Standard); the v1.34 map ('hvLensMap') had 0.6x / 1x / Tele / Lens N
 let lensMap = null;
 function buildLensMap() {
-  const order = lensOrder(), names = {};
-  order.forEach((d, i) => { names[d.deviceId] = camName(d, i); });
-  return { sig: camSig(), order: order.map(d => d.deviceId), names };
+  const s = listStd(), w = s ? wideOfList(s) : null, names = {};
+  if (w) names[w] = 'Wide';
+  if (s) names[s] = 'Standard';
+  return { sig: camSig(), order: [w, s].filter(Boolean), names };
 }
 function getLensMap() {
   const sig = camSig();
   if (lensMap && lensMap.sig === sig) return lensMap;
   try {
     const m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null');
-    if (m && m.sig === sig && m.order.length === backCams.length && m.order.every(id => backCams.some(d => d.deviceId === id))) return (lensMap = m);
+    if (m && m.sig === sig && m.order.length && m.order.every(id => backCams.some(d => d.deviceId === id))) return (lensMap = m);
   } catch (e) { /* none stored */ }
   const m = buildLensMap();
   if (camCaps.__probed === sig) { lensMap = m; try { localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch (e) { /* this session only */ } }
   return m;
 }
-// the recommended start (spec: Wide) = the camera the map calls "0.6x", only when identified
-function listWide() { const m = getLensMap(); return m.order.find(id => m.names[id] === '0.6x') || null; }
-// pills ordered by focal length: ultra-wide, main, tele, then the unknown ones as listed
-function lensOrder() {
-  const u = listUltra(), m = listMain(), t = listTele();
-  const rank = d => (d.deviceId === u ? 0 : d.deviceId === m ? 1 : d.deviceId === t ? 2 : 3);
-  return backCams.map((d, i) => [d, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
-}
-const camName = (d, n) => (d.deviceId === listUltra() ? '0.6x' : d.deviceId === listMain() ? '1x' : d.deviceId === listTele() ? 'Tele' : `Lens ${n + 1}`);
+// the recommended start (spec: Wide) = the camera the map calls "Wide", else the "Standard" one
+function listWide() { const m = getLensMap(); return m.order.find(id => m.names[id] === 'Wide') || null; }
+function mapStd() { const m = getLensMap(); return m.order.find(id => m.names[id] === 'Standard') || null; }
 // the pills are built once per camera list and only updated afterwards (a rebuild between touch-down and the click
 // would swallow the tap)
 function renderLensList() {
   const box = $('#lensList'), now = curCam(), cur = pendingCam || now, map = getLensMap();
-  const key = map.order.map(id => `${id}=${map.names[id]}`).join('|');
+  // no Wide camera: the Wide pill keeps its place, disabled (a tap explains it), like Wide on the Wide | Standard pair
+  const ids = map.order.length && map.names[map.order[0]] === 'Wide' ? map.order : ['', ...map.order];
+  const name = id => (id ? map.names[id] : 'Wide');
+  const key = ids.map(id => `${id}=${name(id)}`).join('|');
   if (box.dataset.key !== key) {
-    logL(`pills built (${map.order.map(id => map.names[id]).join(' / ')})${pointerDown ? ' WHILE TOUCHING' : ''}`);
+    logL(`pills built (${ids.map(id => (id ? name(id) : 'Wide n/a')).join(' / ')})${pointerDown ? ' WHILE TOUCHING' : ''}`);
     box.textContent = '';
-    map.order.forEach(id => {   // deviceId and label set together, from the map only
-      const b = document.createElement('button'); b.type = 'button'; b.dataset.cam = id;
-      const sp = document.createElement('span'); sp.textContent = map.names[id]; b.append(sp); box.append(b);
+    ids.forEach(id => {   // deviceId and label set together, from the map only
+      const b = document.createElement('button'); b.type = 'button';
+      if (id) b.dataset.cam = id; else { b.className = 'na'; b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-describedby', 'lensNa'); }
+      const sp = document.createElement('span'); sp.textContent = name(id); b.append(sp); box.append(b);
     });
     box.dataset.key = key;
   }
-  box.style.setProperty('--k', String(map.order.length));
-  [...box.children].forEach((b, i) => {
-    const d = { deviceId: b.dataset.cam }, name = map.names[b.dataset.cam];
-    b.setAttribute('aria-label', name === '1x' ? 'Main camera' : name === '0.6x' ? 'Ultra-wide camera' : name === 'Tele' ? 'Telephoto camera' : `Back camera ${i + 1}`);
-    b.setAttribute('aria-pressed', String(d.deviceId === cur));
-    b.classList.toggle('busy', d.deviceId === pendingCam && pendingCam !== now);
+  box.style.setProperty('--k', String(ids.length));
+  [...box.children].forEach(b => {
+    const id = b.dataset.cam || '';
+    b.setAttribute('aria-label', !id ? 'Wide lens' : name(id) === 'Wide' ? 'Wide lens, ultra-wide camera' : 'Standard lens, main camera');
+    b.setAttribute('aria-pressed', String(!!id && id === cur));
+    b.classList.toggle('busy', !!id && id === pendingCam && pendingCam !== now);
   });
+  $('#lensNa').textContent = ids[0] ? '' : 'Not available on this phone';
 }
 // one delegated click listener on the stable container (the pills are never swapped between touch-down and click)
-onTap($('#lensList'), 'button[data-cam]', b => selectCam(b.dataset.cam), 'lens');
+onTap($('#lensList'), 'button', b => { if (b.dataset.cam) selectCam(b.dataset.cam); else showLensTip(); }, 'lens');
 const pillTag = b => (b ? `${(b.textContent || '').trim() || b.id}${b.dataset.cam ? ' ' + short(b.dataset.cam) : ''}` : 'gap');
 ['pointerdown', 'click'].forEach(ev => ['#lensList', '#lensPair'].forEach(sel => $(sel).addEventListener(ev, e => {
   const b = e.target.closest && e.target.closest('button');
@@ -1207,8 +1241,9 @@ function setupLens(caps) {
   else if (lensMode !== 'zoom' && lensMode !== 'list' && wideId) lensMode = 'device';
   else if (!lensMode && backCams.length >= 2) lensMode = 'list';
   if (lensMode === 'list') {
-    const w = listWide(), cur = curCam();
-    if (lens === null && w && cur !== w) { lens = 'wide'; listSel = lensId = w; zoomSel = null; restartLens = true; pendingCam = w; }   // shown as the coming lens at once
+    const w = listWide(), target = w || mapStd(), cur = curCam();
+    if (lens === null && needProbe()) { /* first visit: the default lens is picked after the probe (named cameras) */ }
+    else if (lens === null && target && cur !== target) { lens = w ? 'wide' : 'std'; listSel = lensId = target; zoomSel = null; restartLens = true; pendingCam = target; }   // shown as the coming lens at once
     else lens = w && cur === w ? 'wide' : 'std';
   } else if (lens === null) {
     if (lensMode === 'device' && wideId && lensId !== wideId) { lens = 'wide'; lensId = wideId; zoomSel = null; restartLens = true; }
@@ -1229,9 +1264,7 @@ function renderLens() {
   const list = lensMode === 'list';
   $('#lensPair').hidden = list; $('#lensList').hidden = !list;
   if (list) renderLensList();
-  const wl = wideLabel();
-  setOut('#lensWideL', wl);
-  $('#lensWide').setAttribute('aria-label', `Wide lens, ${wl.replace('x', '')} times`);
+  $('#lensWide').setAttribute('aria-label', lensMode === 'zoom' ? `Wide lens, ${wideX()} times` : 'Wide lens');
   $('#lensWide').setAttribute('aria-pressed', String(lens === 'wide'));
   $('#lensStd').setAttribute('aria-pressed', String(lens !== 'wide'));
 }
@@ -1253,7 +1286,7 @@ function showLensTip() {
   clearTimeout(lensTipT); lensTipT = setTimeout(hideLensTip, 2500);
 }
 function hideLensTip() { clearTimeout(lensTipT); const t = $('#lensTip'); if (t && !t.hidden) t.hidden = true; }
-document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('#lensWide')) hideLensTip(); }, true);
+document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('#lensWide, #lensList .na')) hideLensTip(); }, true);
 
 // Reset to Recommended Settings: Wide lens (when the phone has it), 1/50, lowest ISO
 $('#resetBtn').addEventListener('click', () => {
@@ -1261,8 +1294,9 @@ $('#resetBtn').addEventListener('click', () => {
   shutter = SHUTTER_DEF; isoSel = null;
   $('#shutterRange').value = String(SHUTTER_DEF); renderShutter();
   const want = lensMode ? 'wide' : 'std';
-  if (lensMode === 'list') {
-    const target = listWide() || stdId;
+  if (facing !== 'environment') { zoomSel = null; tune(); }
+  else if (lensMode === 'list') {
+    const target = listWide() || mapStd();
     if (target && curCam() !== target) { listSel = lensId = target === stdId ? null : target; zoomSel = null; beginSwitch(); startCamera(); }
     else { zoomSel = null; tune(); }
   } else if (lensMode === 'device' && want !== lens) { lens = want; renderLens(); lensId = wideId; zoomSel = null; startCamera(); }
@@ -1280,7 +1314,7 @@ function canFocus() {
 }
 let focusBusy = false;
 video.addEventListener('click', async e => {
-  if (!track || recorder || starting || tuning || retuneT || focusBusy || Date.now() - pinchMoved < 400 || !canFocus()) return;
+  if (!track || !keepC || recorder || starting || tuning || retuneT || focusBusy || Date.now() - pinchMoved < 400 || !canFocus()) return;
   const gen = tuneGen;   // a slider moved after the tap starts a new tune: then the focus follow-ups are skipped
   const r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return;
@@ -1292,12 +1326,19 @@ video.addEventListener('click', async e => {
   const fr = $('#focusRing'); fr.style.left = `${e.clientX}px`; fr.style.top = `${e.clientY}px`;
   fr.classList.remove('go'); void fr.offsetWidth; fr.classList.add('go');
   const fm = caps0().focusMode.includes('single-shot') ? 'single-shot' : 'continuous';
-  const base = keepC ? JSON.parse(JSON.stringify(keepC)) : {};
+  const base = JSON.parse(JSON.stringify(keepC));   // never exposureMode continuous/auto: the kept manual set + the point
   const c = { ...base, advanced: [...(base.advanced || []), { pointsOfInterest: [{ x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) }], focusMode: fm }] };
   focusBusy = true;
+  logL(`focus tap ${fm}`);
   if (gen === tuneGen && !retuneT) { try { await apply(track, c); } catch (err) { /* focus not taken: nothing changes */ } }
   focusBusy = false;
   const again = () => { if (gen === tuneGen && !retuneT) keep(); };
+  // the browser handed the exposure back to auto with the focus: the manual set again at once
+  setTimeout(() => {
+    if (gen !== tuneGen || retuneT || !manual) return;
+    const s = settings();
+    if (!(s.exposureMode === 'manual' || hits(s.exposureTime, UNITS_PER_S / shutter))) { logL('focus reset the exposure: manual re-applied'); keep(); }
+  }, 300);
   setTimeout(again, 800); setTimeout(again, 2000);   // the manual exposure set again, whatever the focus did
 });
 
@@ -1355,9 +1396,11 @@ $('#soundBtn').addEventListener('click', toggleSound);
 $('#flipBtn').addEventListener('click', () => {
   if (starting || recorder) return;
   const svg = $('#flipBtn svg'); svg.classList.remove('turn'); void svg.offsetWidth; svg.classList.add('turn');
+  saveCamState();
   facing = facing === 'environment' ? 'user' : 'environment';
-  // back to the back camera: the chosen lens again. The zoom value is kept: tune() clamps it to what the new camera
-  // supports (and leaves zoom out on a camera without zoom), so a custom zoom survives Flip where possible.
+  loadCamState();
+  $('#shutterRange').value = String(shutter); renderShutter();
+  // back to the back camera: its lens and zoom again (tune() clamps the zoom to what the camera supports)
   lensId = facing !== 'environment' ? null : lensMode === 'list' ? listSel : lens === 'wide' && lensMode === 'device' ? wideId : null;
   if (facing === 'environment' && lens === 'wide' && lensMode === 'zoom' && zoomSel == null) zoomSel = wideZoom;
   startCamera();

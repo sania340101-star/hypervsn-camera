@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3f6">
   <title>HYPERVSN Camera</title>
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=34">
+  <link rel="stylesheet" href="styles.css?v=35">
 </head>
 <body>
   <!-- 1. landing -->
@@ -78,7 +78,7 @@
           <button id="bannerX" class="note-x" type="button" aria-label="Close the tip"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div id="warn" class="note warn" role="alert" hidden>
-          <p id="warnT">Manual exposure did not apply on this phone, so the video may show stripes.</p>
+          <p id="warnT">Manual shutter unavailable. Captured content may have stripes.</p>
           <button id="warnX" class="note-x" type="button" aria-label="Close the warning"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <!-- meta row directly above the panel: Reset to Default (only when changed); Info sits in the tab row -->
@@ -104,10 +104,10 @@
         </div>
         <div id="lensCtl" class="ctl" role="tabpanel" aria-labelledby="lensTab">
           <div id="lensPair" class="seg" role="group" aria-label="Lens">
-            <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens" aria-describedby="lensNa"><span id="lensWideL">0.5x</span></button>
-            <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens, 1 times"><span>1x</span></button>
+            <button id="lensWide" type="button" data-lens="wide" aria-pressed="false" aria-label="Wide lens" aria-describedby="lensNa"><span id="lensWideL">Wide</span></button>
+            <button id="lensStd" type="button" data-lens="std" aria-pressed="true" aria-label="Standard lens"><span>Standard</span></button>
           </div>
-          <!-- phones that list several back cameras without telling which is wide (Samsung Chrome): one pill per camera -->
+          <!-- phones that list several back cameras without telling which is wide (Samsung Chrome): Wide + Standard pills, each bound to its camera -->
           <div id="lensList" class="seg list" role="group" aria-label="Back cameras" hidden></div>
           <span id="lensNa" class="sr"></span>
           <span id="lensTip" class="tip" role="status" aria-live="polite" hidden>Not available on this phone</span>
@@ -231,6 +231,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=34"></script>
+  <script type="module" src="app.js?v=35"></script>
 </body>
 </html>
