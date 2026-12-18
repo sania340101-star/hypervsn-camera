@@ -52,6 +52,7 @@ let lens = null, lensMode = null, lensId = null, wideId = null, stdId = null, wi
 let current = 'landing', inApp = false;
 function show(id) {
   current = id;
+  if (id === 'camera') badSince = 0;   // the shutter verdict counts from here (Retake, start)
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   if ((id === 'camera' || id === 'result') && !inApp) { inApp = true; rearm(); }
 }
@@ -179,6 +180,7 @@ function startCamera() {
     const hadStream = !!stream;
     stopCamera();
     badSince = 0; setWarn(false);   // a new camera: its own verdict
+    if (facing !== warnFacing) { warnFacing = facing; warnClosed = false; }   // closing it on one camera does not silence the other
     logL(`start ${facing === 'user' ? 'front' : 'back'} lensId ${short(lensId)}${hadStream ? ' (after stop)' : ''}`);
     if (!window.isSecureContext) return blocked('insecure');
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return blocked('nosupport');
@@ -375,7 +377,7 @@ const WARN_AFTER_MS = 2000;
 let badSince = 0;
 function judgeWarn(ok) {
   if (IS_IOS || ok) { badSince = 0; setWarn(false); return; }
-  if (tuning || retuneT || starting || !track) { badSince = 0; return; }
+  if (tuning || retuneT || starting || recorder || !track || current !== 'camera') { badSince = 0; return; }   // recording: no verdict (the auto exposure while recording must not show at Retake)
   const now = performance.now();
   if (!badSince) badSince = now;
   else if (now - badSince >= WARN_AFTER_MS) setWarn(true);
@@ -713,6 +715,7 @@ async function share() {
 // Retake / Record again: back to the same camera with the same Lens, Shutter, ISO (nothing is reset)
 async function retake() {
   closeDialog();
+  badSince = 0;
   if (stream && track && track.readyState === 'live') {
     show('camera');
     renderNotes();
@@ -767,7 +770,7 @@ $('#pvSeek').addEventListener('change', () => { pvSeeking = false; });
 
 // ---------- tip banner, Info, auto-exposure warning ----------
 // the tip shows at every new session; closed stays closed for the session (Retake too), Info opens it again
-let bannerOn = 'auto', warnOn = false, warnClosed = false;   // 'auto' = shown in portrait, in landscape only via Info
+let bannerOn = 'auto', warnOn = false, warnClosed = false, warnFacing = 'environment';   // 'auto' = shown in portrait, in landscape only via Info
 const landscape = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
 function renderNotes() {
   setTimeout(() => $('#infoBtn').setAttribute('aria-expanded', String(!$('#banner').hidden)), 0);
@@ -1116,7 +1119,13 @@ function listMain() {
   const z = backCams.filter(isId0);
   if (z.length === 1) return z[0].deviceId;
   // no id-0 label: with two back cameras, the one that is not the identified ultra-wide
-  if (backCams.length === 2) { const u = ultraBy(null); if (u) return backCams.find(d => d.deviceId !== u).deviceId; }
+  if (backCams.length === 2) {
+    const u = ultraBy(null); if (u) return backCams.find(d => d.deviceId !== u).deviceId;
+    // ... or by comparison: the one whose focus range is clearly shorter than the other's is the ultra-wide
+    const [a, b] = backCams.map(d => d.deviceId);
+    if (ultraBy(b) === a) return b;
+    if (ultraBy(a) === b) return a;
+  }
   return null;
 }
 const shortFocus = (c, m) => !!c && (c.ff === true || (c.ff === false && c.fd && (c.fd[1] < 1.5 || (m && m.fd && c.fd[1] < m.fd[1] * 0.4))));
@@ -1139,6 +1148,7 @@ const isTele = (id, mainId) => {
 };
 function wideOfList(mainId) {
   const u = ultraBy(mainId); if (u) return u;
+  // 3+ back cameras without evidence: Standard only (+ Wide dimmed), no guess which one is wide
   const others = backCams.filter(d => d.deviceId !== mainId);
   return others.length === 1 && !isTele(others[0].deviceId, mainId) ? others[0].deviceId : null;
 }
@@ -1161,7 +1171,9 @@ function getLensMap() {
     if (m && m.sig === sig && m.order.length && m.order.every(id => backCams.some(d => d.deviceId === id))) return (lensMap = m);
   } catch (e) { /* none stored */ }
   const m = buildLensMap();
-  if (camCaps.__probed === sig) { lensMap = m; try { localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch (e) { /* this session only */ } }
+  // frozen only when every back camera was read (a probe that ran out of time leaves the map open for the next start)
+  // and the main camera is known from evidence (camera id 0 or the focus ranges), never on the default-camera guess
+  if (camCaps.__probed === sig && backCams.every(d => camCaps[d.deviceId]) && listMain()) { lensMap = m; try { localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch (e) { /* this session only */ } }
   return m;
 }
 // the recommended start (spec: Wide) = the camera the map calls "Wide", else the "Standard" one
@@ -1314,7 +1326,7 @@ function canFocus() {
 }
 let focusBusy = false;
 video.addEventListener('click', async e => {
-  if (!track || !keepC || recorder || starting || tuning || retuneT || focusBusy || Date.now() - pinchMoved < 400 || !canFocus()) return;
+  if (!track || (manual && !keepC) || recorder || starting || tuning || retuneT || focusBusy || Date.now() - pinchMoved < 400 || !canFocus()) return;
   const gen = tuneGen;   // a slider moved after the tap starts a new tune: then the focus follow-ups are skipped
   const r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return;
@@ -1326,7 +1338,7 @@ video.addEventListener('click', async e => {
   const fr = $('#focusRing'); fr.style.left = `${e.clientX}px`; fr.style.top = `${e.clientY}px`;
   fr.classList.remove('go'); void fr.offsetWidth; fr.classList.add('go');
   const fm = caps0().focusMode.includes('single-shot') ? 'single-shot' : 'continuous';
-  const base = JSON.parse(JSON.stringify(keepC));   // never exposureMode continuous/auto: the kept manual set + the point
+  const base = keepC ? JSON.parse(JSON.stringify(keepC)) : {};   // never exposureMode continuous/auto: the kept set + the point
   const c = { ...base, advanced: [...(base.advanced || []), { pointsOfInterest: [{ x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) }], focusMode: fm }] };
   focusBusy = true;
   logL(`focus tap ${fm}`);
