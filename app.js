@@ -50,8 +50,25 @@ let lens = null, lensMode = null, lensId = null, wideId = null, stdId = null, wi
 // No in-app Back button (Android uses the system Back): one history entry is pushed when the camera opens, and
 // popstate decides what Back means on each screen. An active recording is never dropped by Back.
 let current = 'landing', inApp = false;
+// Android: from Start on the page fills the whole screen, no address bar (Alex 115204). The browser allows it on a tap only.
+// While it still has to ask for the camera the page waits: Android Chrome leaves full screen for a permission question, and
+// the start and blocked screens keep the address bar (the blocked one sends people to its permission icon). Out of it by
+// Back or a swipe: the next tap in the camera brings it back, except Share and Save (full screen uses up the tap they need).
+const FULL = IS_ANDROID && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
+function enterFull() {
+  if (!FULL || document.fullscreenElement) return;
+  try { Promise.resolve(document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } catch (e) { /* the page works without it */ }
+}
+function leaveFull() {
+  if (!FULL || !document.fullscreenElement) return;
+  try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (e) { /* already out */ }
+}
+addEventListener('click', e => {
+  if ((current === 'camera' || current === 'result') && !(e.target.closest && e.target.closest('#shareBtn, #saveBtn'))) enterFull();
+});
 function show(id) {
   current = id;
+  if (id === 'landing' || id === 'blocked') leaveFull();
   if (id === 'camera') badSince = 0;   // the shutter verdict counts from here (Retake, start)
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   if ((id === 'camera' || id === 'result') && !inApp) { inApp = true; rearm(); }
@@ -211,6 +228,7 @@ function startCamera() {
     video.classList.toggle('mirror', facing === 'user');
     endSwitchOnFirstFrame();
     show('camera');   // before play(): Safari may not settle play() on a hidden element
+    if (navigator.userActivation && navigator.userActivation.isActive) enterFull();   // the questions are answered and the tap on Start still counts
     renderNotes();
     video.play().catch(() => { /* muted inline video: plays on its own */ });
     holdWake();
@@ -1506,6 +1524,7 @@ video.addEventListener('click', async e => {
 function startWithSpinner(e) {
   const b = e.currentTarget;
   b.classList.add('busy');
+  if (FULL) Promise.all([permState('camera'), permState('microphone')]).then(([c, m]) => { if (c === 'granted' && m !== 'prompt') enterFull(); });   // no question to come: at once
   Promise.resolve(startCamera()).finally(() => b.classList.remove('busy'));
 }
 // the viewfinder fades in once real frames arrive

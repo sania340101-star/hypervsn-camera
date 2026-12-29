@@ -18,6 +18,9 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
   "changed" dots, value + slider per tab, Info in the tab row; "Reset to Default" above it (only when something
   differs, hidden while recording). Lens opens first on the back camera, Shutter on the front. Lens pills are named
   "Wide" and "Standard" (v1.35); the zoom slider still shows the real minimum (0.6x on Samsung).
+- Full screen (v1.37, Android only): Start hides the address bar (`requestFullscreen`, allowed on a tap only; Chrome shows
+  its own short hint). On the first visit, after the camera question; left by Back or a swipe, the next tap brings it
+  back (not Share / Save). The start and "blocked" screens keep the address bar. Not supported (some in-app browsers): as before.
 - Settings per camera (v1.35): front and back keep their own Shutter, ISO, Zoom and open tab for the session (the back
   also its lens). Flip restores the target camera's last values, a first use gets the defaults; Reset to Default and
   changes touch only the current camera. The front camera has no zoom control (no slider, no pinch).
