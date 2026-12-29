@@ -56,7 +56,9 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
     exposure set (never exposureMode continuous/auto); if the focus reset the exposure it is re-applied at once
     (checked after 0.3 s, re-applied again at 0.8 s and 2 s).
 - Video: MediaRecorder (mp4/avc1 where supported, else webm), 6 Mbps video + 128 kbps sound, up to 60 s (~46 MB),
-  auto stop at 60 s. While recording only the timer, Stop (with a red progress ring) and zoom are shown.
+  auto stop at 60 s. Chrome's mp4 is fragmented and its header holds the first fragment's length only (Android galleries
+  showed 3 s for every clip): `mp4Index` puts a full header and frame index before the untouched data (v1.36); on any
+  error the recording is saved as it came. While recording only the timer, Stop (with a red progress ring) and zoom are shown.
   Before recording a rough storage check (`navigator.storage.estimate`, the browser quota, not the exact free space)
   shows "Not Enough Storage" when less than one 60 s clip fits.
 - Photo: a frame from the live video (keeps the tuned exposure), JPEG 0.92.

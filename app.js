@@ -542,6 +542,151 @@ const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+// ---------- mp4: a full index before saving ----------
+// Chrome records mp4 in fragments: the header holds the length of the first fragment only (about 3 s on a phone), the
+// gallery shows that as the video's length (Alex 114917). The picture and sound stay byte for byte as recorded, behind a
+// new header with the full length and an index of every frame. null = not such a file, or anything unexpected in it: the
+// recording is then saved as it came.
+async function mp4Index(blob) {
+  const need = (ok, why) => { if (!ok) throw new Error('mp4: ' + why); };
+  const str = (v, o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  const u64 = (v, o) => v.getUint32(o) * 4294967296 + v.getUint32(o + 4);
+  // the boxes inside [o, end) of a view: { t: type, o: the content's start, e: the end, b: the box's start }
+  const boxes = (v, o, end) => {
+    const out = [];
+    while (o + 8 <= end) {
+      let n = v.getUint32(o), h = 8;
+      if (n === 1) { n = u64(v, o + 8); h = 16; } else if (n === 0) n = end - o;
+      need(n >= h && o + n <= end, 'box size');
+      out.push({ t: str(v, o + 4), b: o, o: o + h, e: o + n });
+      o += n;
+    }
+    return out;
+  };
+  const one = (list, t) => { const x = list.find(k => k.t === t); need(x, 'no ' + t); return x; };
+
+  // the top level, read piece by piece (the video data itself is not loaded)
+  let at = 0, moov = null; const moofs = [];
+  while (at + 8 <= blob.size) {
+    const hv = new DataView(await blob.slice(at, at + 16).arrayBuffer());
+    let n = hv.getUint32(0); const t = str(hv, 4);
+    if (n === 1) n = u64(hv, 8); else if (n === 0) n = blob.size - at;
+    need(n >= 8 && at + n <= blob.size, 'top box size');
+    if (t === 'moov' || t === 'moof') {
+      const v = new DataView(await blob.slice(at, at + n).arrayBuffer());
+      if (t === 'moov') moov = v; else moofs.push({ v, at });
+    }
+    at += n;
+  }
+  if (!moov || !moofs.length) return null;   // an ordinary mp4 already
+
+  const mv = boxes(moov, 8, moov.byteLength), tracks = new Map();
+  for (const tr of mv.filter(x => x.t === 'trak')) {
+    const k = boxes(moov, tr.o, tr.e), tkhd = one(k, 'tkhd'), mdia = one(k, 'mdia'), md = boxes(moov, mdia.o, mdia.e);
+    const mdhd = one(md, 'mdhd'), hdlr = one(md, 'hdlr'), minf = one(md, 'minf'), mi = boxes(moov, minf.o, minf.e), stbl = one(mi, 'stbl');
+    need(!k.some(x => x.t === 'edts'), 'edit list');
+    const id = moov.getUint32(tkhd.o + (moov.getUint8(tkhd.o) ? 20 : 12));
+    tracks.set(id, { id, tkhd, mdhd, hdlr, mi, stsd: one(boxes(moov, stbl.o, stbl.e), 'stsd'), video: str(moov, hdlr.o + 8) === 'vide',
+      scale: moov.getUint32(mdhd.o + (moov.getUint8(mdhd.o) ? 20 : 12)), size: [], dur: [], cts: [], key: [], chunks: [], start: 0, end: 0, trex: null });
+  }
+  const mvex = one(mv, 'mvex');
+  for (const x of boxes(moov, mvex.o, mvex.e)) if (x.t === 'trex') {
+    const t = tracks.get(moov.getUint32(x.o + 4)); if (t) t.trex = [8, 12, 16, 20].map(d => moov.getUint32(x.o + d));   // description, duration, size, flags
+  }
+  for (const { v, at: base } of moofs) for (const tf of boxes(v, 8, v.byteLength).filter(x => x.t === 'traf')) {
+    const k = boxes(v, tf.o, tf.e), hd = one(k, 'tfhd'), fl = v.getUint32(hd.o) & 0xffffff, t = tracks.get(v.getUint32(hd.o + 4));
+    need(t && t.trex, 'track');
+    let o = hd.o + 8, from = base, [desc, dDur, dSize, dFlags] = t.trex;
+    if (fl & 1) { from = u64(v, o); o += 8; } else need(fl & 0x20000, 'data base');
+    if (fl & 2) { desc = v.getUint32(o); o += 4; }
+    if (fl & 8) { dDur = v.getUint32(o); o += 4; }
+    if (fl & 16) { dSize = v.getUint32(o); o += 4; }
+    if (fl & 32) dFlags = v.getUint32(o);
+    need(desc === 1, 'sample description');
+    const td = k.find(x => x.t === 'tfdt');
+    if (td) {
+      const dt = v.getUint8(td.o) ? u64(v, td.o + 4) : v.getUint32(td.o + 4);
+      if (!t.size.length) t.start = t.end = dt;
+      else if (dt !== t.end) {   // the fragment starts later or earlier than the one before ended: its last frame takes the difference
+        const last = t.dur[t.dur.length - 1] + dt - t.end;
+        need(last >= 0, 'times go back'); t.dur[t.dur.length - 1] = last; t.end = dt;
+      }
+    }
+    let pos = null;
+    for (const r of k.filter(x => x.t === 'trun')) {
+      const ver = v.getUint8(r.o), f = v.getUint32(r.o) & 0xffffff, n = v.getUint32(r.o + 4); let p = r.o + 8, first = null;
+      if (f & 1) { pos = from + v.getInt32(p); p += 4; }
+      need(pos !== null, 'no data offset');
+      if (f & 4) { first = v.getUint32(p); p += 4; }
+      if (!n) continue;
+      t.chunks.push({ at: pos, n });
+      for (let i = 0; i < n; i++) {
+        let d = dDur, s = dSize, g = i === 0 && first !== null ? first : dFlags, c = 0;
+        if (f & 0x100) { d = v.getUint32(p); p += 4; }
+        if (f & 0x200) { s = v.getUint32(p); p += 4; }
+        if (f & 0x400) { g = v.getUint32(p); p += 4; }
+        if (f & 0x800) { c = ver ? v.getInt32(p) : v.getUint32(p); p += 4; }
+        t.size.push(s); t.dur.push(d); t.cts.push(c); t.key.push(!(g & 0x10000)); t.end += d; pos += s;
+      }
+      need(pos <= blob.size, 'data past the end');
+    }
+  }
+  const list = [...tracks.values()].filter(t => t.size.length);
+  need(list.some(t => t.video), 'no video');
+
+  // the new header
+  const bytes = (v, x) => new Uint8Array(v.buffer.slice(x.b, x.e));
+  const box = (t, ...parts) => {
+    const n = 8 + parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n); let o = 8;
+    new DataView(out.buffer).setUint32(0, n); for (let i = 0; i < 4; i++) out[4 + i] = t.charCodeAt(i);
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  const nums = a => { const v = new DataView(new ArrayBuffer(a.length * 4)); a.forEach((x, i) => v.setUint32(i * 4, x >>> 0)); return new Uint8Array(v.buffer); };
+  const runs = a => { const out = []; for (const x of a) if (out.length && out[out.length - 1][1] === x) out[out.length - 1][0]++; else out.push([1, x]); return out; };
+  // a header box with its duration written in (d32 / d64: where it is in version 0 / 1)
+  const timed = (x, d32, d64, val) => {
+    const b = bytes(moov, x), v = new DataView(b.buffer), h = x.o - x.b;
+    if (b[h]) { v.setUint32(h + d64, Math.floor(val / 4294967296)); v.setUint32(h + d64 + 4, val >>> 0); } else v.setUint32(h + d32, val);
+    return b;
+  };
+  const mvhd = one(mv, 'mvhd'), scale = moov.getUint32(mvhd.o + (moov.getUint8(mvhd.o) ? 20 : 12));
+  const zero = Math.min(...list.map(t => t.start / t.scale));   // the first picture or sound is the file's 0:00
+  for (const t of list) {
+    t.wait = Math.round((t.start / t.scale - zero) * scale);
+    t.play = Math.round((t.end - t.start) / t.scale * scale);
+  }
+  const header = shift => {
+    const traks = list.map(t => {
+      const cts = runs(t.cts), stsc = [];
+      t.chunks.forEach((c, i) => { if (!i || c.n !== t.chunks[i - 1].n) stsc.push(i + 1, c.n, 1); });
+      const keys = t.key.flatMap((k, i) => (k ? [i + 1] : []));
+      const stbl = box('stbl', bytes(moov, t.stsd),
+        box('stts', nums([0, runs(t.dur).length, ...runs(t.dur).flat()])),
+        ...(t.cts.some(Boolean) ? [box('ctts', nums([t.cts.some(c => c < 0) ? 0x1000000 : 0, cts.length, ...cts.flat()]))] : []),
+        ...(t.video && keys.length < t.key.length ? [box('stss', nums([0, keys.length, ...keys]))] : []),
+        box('stsc', nums([0, stsc.length / 3, ...stsc])),
+        box('stsz', nums([0, 0, t.size.length, ...t.size])),
+        box('stco', nums([0, t.chunks.length, ...t.chunks.map(c => c.at + shift)])));
+      const minf = box('minf', ...t.mi.filter(x => x.t !== 'stbl').map(x => bytes(moov, x)), stbl);
+      const wait = t.wait ? [box('edts', box('elst', nums([0, 2, t.wait, -1, 0x10000, t.play, 0, 0x10000])))] : [];
+      return box('trak', timed(t.tkhd, 20, 28, t.wait + t.play), ...wait, box('mdia', timed(t.mdhd, 16, 24, t.end - t.start), bytes(moov, t.hdlr), minf));
+    });
+    return box('moov', timed(mvhd, 16, 24, Math.max(...list.map(t => t.wait + t.play))), ...traks);
+  };
+  const ftyp = box('ftyp', new TextEncoder().encode('isom'), nums([512]), new TextEncoder().encode('isomiso2avc1mp41'));
+  const shift = ftyp.length + header(0).length + 8;   // the whole recording follows as this file's data, its offsets moved by this much
+  need(shift + blob.size < 4294967296, 'too long');
+  const mdat = new Uint8Array(8); new DataView(mdat.buffer).setUint32(0, blob.size + 8); mdat.set([109, 100, 97, 116], 4);
+  return new Blob([ftyp, header(shift), mdat, blob], { type: blob.type });
+}
+// never lets a clip wait or get lost: after 5 s, or on any error, the recording as it came
+async function withIndex(blob) {
+  if (!blob.type.includes('mp4')) return blob;
+  try { return await Promise.race([mp4Index(blob), new Promise((ok, no) => setTimeout(() => no(new Error('mp4: took too long')), 5000))]) || blob; }
+  catch (e) { console.warn('saved without the index:', e.message); return blob; }
+}
+
 function startRec() {
   if (!stream) return;
   if (!window.MediaRecorder) { toast('Video is not supported in this browser. Use the photo button.'); return; }
@@ -560,14 +705,16 @@ function startRec() {
   recorder = rec; chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   // also runs when the recording ends by itself (camera taken by a call, track ended)
-  rec.onstop = () => {
+  rec.onstop = async () => {
     if (mirrorStop) mirrorStop();
     if (!recDur) recDur = (Date.now() - recT0) / 1000;
+    const dur = recDur;
     recUiOff();
+    const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
+    const clip = chunks.length ? await withIndex(new Blob(chunks, { type })) : null;   // recorder is still set: nothing else starts meanwhile
     if (recorder === rec) recorder = null;
     if (retuneLater) { retuneLater = false; retune(0); }
-    const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
-    if (chunks.length) finish(new Blob(chunks, { type }), 'video', recDur);
+    if (clip) finish(clip, 'video', dur);
     else toast('Recording failed, please try again.');
     chunks = [];
     if (dlgOpen()) closeDialog();
@@ -631,7 +778,7 @@ function stopRec() {
 }
 
 function takePhoto() {
-  if (!stream || !video.videoWidth) return;
+  if (!stream || !video.videoWidth || recorder) return;   // recorder: the clip just stopped is on its way to the result screen
   // a frame from the live video keeps the tuned exposure (ImageCapture.takePhoto resets it on some phones)
   const c = document.createElement('canvas');
   c.width = video.videoWidth; c.height = video.videoHeight;
