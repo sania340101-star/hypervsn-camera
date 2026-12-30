@@ -705,26 +705,32 @@ async function withIndex(blob) {
   catch (e) { console.warn('saved without the index:', e.message); return blob; }
 }
 
-function startRec() {
-  if (!stream) return;
+let recStarting = false;
+async function startRec() {
+  if (!stream || recStarting) return;
   if (!window.MediaRecorder) { toast('Video is not supported in this browser. Use the photo button.'); return; }
   if (freeBytes != null && freeBytes < NEED_BYTES) {
     dialog('Not Enough Storage', "Your device doesn't have enough free storage to record a video. Please free up some space and try again.", [{ label: 'OK', primary: true }]);
     refreshStorage();
     return;
   }
+  recStarting = true;
+  const locked = await lockTurn();
+  recStarting = false;
+  if (!stream || recorder || current !== 'camera') { unlockTurn(); return; }   // left the camera meanwhile
   const mime = pickMime();
   const opts = { videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: AUDIO_BPS };
   if (mime) opts.mimeType = mime;
   let rec;
-  const src = recordStream();   // front camera: a mirrored copy of the picture (+ the same mic track)
+  const src = recordStream(locked);   // front camera: a mirrored copy of the picture (+ the same mic track)
   try { rec = new MediaRecorder(src, opts); }   // the stream carries the mic track when there is one; mute = track disabled (silent audio)
-  catch (e) { try { rec = new MediaRecorder(src); } catch (e2) { if (mirrorStop) mirrorStop(); toast('Video could not start.'); return; } }
+  catch (e) { try { rec = new MediaRecorder(src); } catch (e2) { if (mirrorStop) mirrorStop(); unlockTurn(); toast('Video could not start.'); return; } }
   recorder = rec; chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   // also runs when the recording ends by itself (camera taken by a call, track ended)
   rec.onstop = async () => {
     if (mirrorStop) mirrorStop();
+    unlockTurn();
     if (!recDur) recDur = (Date.now() - recT0) / 1000;
     const dur = recDur;
     recUiOff();
@@ -741,6 +747,7 @@ function startRec() {
   rec.onerror = e => { console.warn('recorder error', e); try { if (rec.state !== 'inactive') rec.stop(); } catch (err) { /* already stopped */ } };
   // Safari writes fragmented mp4 with a timeslice; one chunk at the end is safer
   if (IS_IOS) rec.start(); else rec.start(1000);
+  recWide = isWide();
   buzz(30);
   setTimeout(keep, 300); setTimeout(keep, 1500);   // starting the recorder can reconfigure the camera
   recT0 = Date.now(); recDur = 0;
@@ -759,24 +766,61 @@ function startRec() {
   }, 200);
 }
 
+// One clip = one picture size. With auto-rotate on, Android turns the page together with the phone and the camera track
+// swaps its width and height in the middle of the recording: the file then freezes and breaks up at that moment (Alex
+// 115965). So while recording the page does not turn (the lock is allowed in full screen only), as in the phone's own
+// camera app; where the lock is refused the recorder gets a canvas of a fixed size instead of the track.
+let turnLocked = false;
+async function lockTurn() {
+  const o = screen.orientation;
+  if (!IS_ANDROID || !o || !o.lock) return false;
+  try {
+    await Promise.race([o.lock(o.type), new Promise((_, no) => setTimeout(() => no(new Error('lock: no answer')), 500))]);
+    turnLocked = true;
+  } catch (e) { logL(`turn lock refused: ${e.message}`); }
+  return turnLocked;
+}
+function unlockTurn() { turnLocked = false; try { if (IS_ANDROID && screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* nothing was locked */ } }
+
 // The front-camera preview is mirrored by CSS, the camera track itself is not: for the front camera the recorder gets a
 // canvas copy drawn mirrored on every new camera frame (30 fps), with the same mic track (mute keeps working). The
-// exposure logic keeps working on the real camera track. Back camera: the track as is.
+// exposure logic keeps working on the real camera track. Back camera: the track as is, when the page cannot turn.
+// The canvas keeps the size and the direction of the first frame: a page turned meanwhile is turned back in the clip.
 let mirrorStop = null;
-function recordStream() {
-  const c = document.createElement('canvas');
-  if (facing !== 'user' || !video.videoWidth || !c.captureStream) return stream;
+function recordStream(locked) {
+  const c = document.createElement('canvas'), mirror = facing === 'user';
+  if ((!mirror && (!IS_ANDROID || locked)) || !video.videoWidth || !c.captureStream) return stream;
   c.width = video.videoWidth; c.height = video.videoHeight;
-  const g = c.getContext('2d');
-  g.setTransform(-1, 0, 0, 1, c.width, 0);
+  const g = c.getContext('2d'), angle = () => (screen.orientation && screen.orientation.angle) || 0, a0 = angle();
   const out = c.captureStream(FPS);
-  let on = true;
+  let on = true, oddSince = 0;
   const next = () => { if (on) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw); else requestAnimationFrame(draw); } };
-  const draw = () => { if (!on) return; g.drawImage(video, 0, 0, c.width, c.height); next(); };
+  const draw = () => {
+    if (!on) return;
+    const w = video.videoWidth, h = video.videoHeight, swapped = (w > h) !== (c.width > c.height);
+    let turn = (angle() - a0 + 360) % 360;
+    if (swapped !== (turn % 180 !== 0)) {   // the page and the camera do not turn at the same instant: the last good frame stays
+      if (!oddSince) oddSince = performance.now();
+      if (performance.now() - oddSince < 700) return next();
+      turn = swapped ? 90 : 0;   // a phone whose camera does not follow the page
+    } else oddSince = 0;
+    const k = swapped ? Math.min(c.width / h, c.height / w) : Math.min(c.width / w, c.height / h);
+    g.setTransform(1, 0, 0, 1, c.width / 2, c.height / 2);
+    g.rotate(turn * Math.PI / 180); g.scale(mirror ? -k : k, k);
+    g.drawImage(video, -w / 2, -h / 2, w, h);
+    next();
+  };
   draw();
   mirrorStop = () => { on = false; out.getTracks().forEach(t => t.stop()); mirrorStop = null; };
   return new MediaStream([...out.getVideoTracks(), ...stream.getAudioTracks()]);
 }
+// the lock is lost with full screen (Back, a swipe). If the page then really turns, a clip taken straight from the camera
+// ends there, whole: a second picture size would break it
+let recWide = false;
+const isWide = () => !!(screen.orientation && screen.orientation.type.startsWith('landscape'));
+if (IS_ANDROID && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => {
+  if (recorder && recorder.state === 'recording' && !mirrorStop && isWide() !== recWide) { stopRec(); toast('The phone was turned: recording stopped.'); }
+});
 
 function recUiOff() {
   clearInterval(recTimer); recTimer = null;

@@ -21,6 +21,9 @@ with camera settings that match the spinning blades (no stripes, torn edges or h
 - Full screen (v1.37, Android only): Start hides the address bar (`requestFullscreen`, allowed on a tap only; Chrome shows
   its own short hint). On the first visit, after the camera question; left by Back or a swipe, the next tap brings it
   back (not Share / Save). The start and "blocked" screens keep the address bar. Not supported (some in-app browsers): as before.
+- Turning the phone while recording (v1.38, Android): with auto-rotate the camera track swaps width and height, which breaks
+  an mp4 at that moment. The page's direction is locked for the length of the recording (`screen.orientation.lock`, full
+  screen only); refused, the clip is recorded from a canvas of a fixed size that turns the picture back.
 - Settings per camera (v1.35): front and back keep their own Shutter, ISO, Zoom and open tab for the session (the back
   also its lens). Flip restores the target camera's last values, a first use gets the defaults; Reset to Default and
   changes touch only the current camera. The front camera has no zoom control (no slider, no pinch).
